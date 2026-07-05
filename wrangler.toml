@@ -11,6 +11,9 @@ compatibility_date = "2025-06-01"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
+# OAuth + API must reach the Worker before the (cacheable) SPA fallback — else
+# the static-assets layer serves index.html for /auth/login and /api/*.
+run_worker_first = ["/auth/*", "/api/*"]
 
 [[routes]]
 pattern = "glyphs.mareevapps.com"

@@ -76,7 +76,13 @@ async function handleCallback(req: Request, env: Env, url: URL): Promise<Respons
   const state = url.searchParams.get("state");
   const cookieState = parseCookies(req.headers.get("cookie"))[STATE_COOKIE];
   if (!code || !state || !cookieState || state !== cookieState) {
-    return Response.redirect(url.origin + "/?auth=denied", 302);
+    console.log("callback: state check failed", {
+      hasCode: !!code,
+      hasState: !!state,
+      hasCookie: !!cookieState,
+      match: state === cookieState,
+    });
+    return Response.redirect(url.origin + "/?auth=denied&r=state", 302);
   }
 
   // Exchange the code for an access token.
@@ -90,9 +96,18 @@ async function handleCallback(req: Request, env: Env, url: URL): Promise<Respons
       redirect_uri: url.origin + "/auth/callback",
     }),
   });
-  const tokenData = (await tokenRes.json().catch(() => null)) as { access_token?: string } | null;
+  const tokenData = (await tokenRes.json().catch(() => null)) as
+    | { access_token?: string; error?: string; error_description?: string }
+    | null;
   const token = tokenData?.access_token;
-  if (!token) return Response.redirect(url.origin + "/?auth=error", 302);
+  if (!token) {
+    console.log("callback: token exchange failed", {
+      status: tokenRes.status,
+      error: tokenData?.error,
+      desc: tokenData?.error_description,
+    });
+    return Response.redirect(url.origin + "/?auth=error&r=token", 302);
+  }
 
   // Read the profile once, then discard the token.
   const userRes = await fetch("https://api.github.com/user", {
@@ -101,7 +116,11 @@ async function handleCallback(req: Request, env: Env, url: URL): Promise<Respons
   const gh = (await userRes.json().catch(() => null)) as
     | { id: number; login: string; name: string | null; avatar_url: string }
     | null;
-  if (!gh || typeof gh.id !== "number") return Response.redirect(url.origin + "/?auth=error", 302);
+  if (!gh || typeof gh.id !== "number") {
+    console.log("callback: user fetch failed", { status: userRes.status });
+    return Response.redirect(url.origin + "/?auth=error&r=user", 302);
+  }
+  console.log("callback: success", { login: gh.login });
 
   const user: SessionUser = { id: gh.id, login: gh.login, name: gh.name ?? null, avatar: gh.avatar_url };
   const sid = randomToken(32);
