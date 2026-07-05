@@ -1,14 +1,27 @@
-# Cloudflare Worker (static assets) for Generative Glyphs.
-# Serves the Vite production build in ./dist as an assets-only Worker and binds
-# it to the custom subdomain. Deploy with `npm run deploy`, or let Cloudflare
-# Workers Builds run `npm run build && npx wrangler deploy` on every push.
+# Cloudflare Worker for Generative Glyphs.
+# Serves the Vite build in ./dist (ASSETS binding) and handles GitHub OAuth +
+# the per-user cloud gallery under /auth/* and /api/*. Bound to the custom
+# subdomain. Deploy with `npm run deploy`, or via Cloudflare Workers Builds
+# (`npm run build && npx wrangler deploy`) on every push.
 name = "generative-glyphs"
+main = "worker/index.ts"
 compatibility_date = "2025-06-01"
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 not_found_handling = "single-page-application"
 
 [[routes]]
 pattern = "glyphs.mareevapps.com"
 custom_domain = true
+
+[[kv_namespaces]]
+binding = "GG_KV"
+id = "d0485d8c002a4af19adf338afdbc13ac"
+
+# GitHub OAuth. The client id is public; set it here after creating the OAuth
+# App. The secret is sensitive — set it with:
+#   npx wrangler secret put GITHUB_CLIENT_SECRET
+[vars]
+GITHUB_CLIENT_ID = ""

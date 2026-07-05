@@ -9,6 +9,7 @@
 // and view.
 
 import React from "react";
+import { fetchGallery, fetchMe, GGUser, logout, saveGallery } from "./auth";
 import {
   applyMutation,
   blend,
@@ -59,6 +60,9 @@ interface State {
   nodes: GNode[];
   activeId: string | null;
   mateId: string | null;
+  user: GGUser | null;
+  authConfigured: boolean;
+  cloud: "" | "saving" | "saved" | "error";
 }
 
 interface Geo {
@@ -125,6 +129,8 @@ export default class App extends React.Component<Record<string, never>, State> {
   _dragId: string | null = null;
   _et = 0;
   _elast = 0;
+  _cloudLoaded = false;
+  _lastSaved = "";
 
   constructor(props: Record<string, never>) {
     super(props);
@@ -155,6 +161,9 @@ export default class App extends React.Component<Record<string, never>, State> {
       nodes: nodes0,
       activeId: "n1",
       mateId: null,
+      user: null,
+      authConfigured: false,
+      cloud: "",
     };
     state.char = nodes0[0].char;
     state.mode = nodes0[0].mode;
@@ -292,6 +301,91 @@ export default class App extends React.Component<Record<string, never>, State> {
         this.paintTree();
       });
     }
+    this.initAuth();
+  }
+
+  // --- GitHub auth + cloud gallery ---------------------------------------
+
+  async initAuth() {
+    // Tidy the ?auth=... marker GitHub bounces back through.
+    try {
+      if (/[?&]auth=/.test(location.search)) {
+        history.replaceState(null, "", location.pathname + location.hash);
+      }
+    } catch (e) {}
+    const me = await fetchMe();
+    this.setState({ authConfigured: me.configured, user: me.user });
+    if (!me.user) return;
+    const cloud = await fetchGallery();
+    if (cloud && Array.isArray(cloud.nodes) && cloud.nodes.length) {
+      this.applyCloud(cloud);
+      this._cloudLoaded = true;
+    } else {
+      // First sign-in with nothing in the cloud yet: seed it from local state.
+      this._cloudLoaded = true;
+      this.pushCloud();
+    }
+  }
+
+  currentDoc() {
+    const s = this.state;
+    return {
+      nodes: s.nodes,
+      activeId: s.activeId,
+      mateId: s.mateId,
+      char: s.char,
+      mode: s.mode,
+      params: s.params,
+      mut: s.mut,
+      theme: s.theme,
+      palette: s.palette,
+      font: s.font,
+    };
+  }
+
+  applyCloud(d: any) {
+    d.nodes.forEach((n: any) => {
+      for (const k in n.params) {
+        const val = n.params[k];
+        n.params[k] = typeof val === "number" && isFinite(val) ? Math.max(0, Math.min(1, val)) : 0.5;
+      }
+    });
+    let mx = 6;
+    d.nodes.forEach((n: any) => {
+      const k = parseInt(String(n.id).replace(/[^0-9]/g, ""), 10);
+      if (!isNaN(k) && k > mx) mx = k;
+    });
+    this.nid = mx + 1;
+    this._maskKey = null;
+    const theme = d.theme || this.state.theme;
+    this.applyTheme(theme);
+    this.setState({
+      nodes: d.nodes,
+      activeId: d.activeId || d.nodes[0].id,
+      mateId: d.mateId || null,
+      char: d.char != null ? d.char : this.state.char,
+      mode: d.mode || this.state.mode,
+      params: d.params || this.state.params,
+      mut: d.mut || this.state.mut,
+      theme,
+      palette: d.palette || this.state.palette,
+      font: d.font || this.state.font,
+    });
+  }
+
+  pushCloud() {
+    if (!this.state.user) return;
+    const doc = this.currentDoc();
+    this._lastSaved = JSON.stringify(doc);
+    this.setState({ cloud: "saving" });
+    saveGallery(doc).then((ok) => this.setState({ cloud: ok ? "saved" : "error" }));
+  }
+
+  doLogout() {
+    logout().then(() => {
+      this._cloudLoaded = false;
+      this.setState({ user: null, cloud: "" });
+    });
   }
 
   startLoop() {
@@ -440,24 +534,18 @@ export default class App extends React.Component<Record<string, never>, State> {
   saveState() {
     clearTimeout(this._saveT);
     this._saveT = setTimeout(() => {
+      const doc = this.currentDoc();
+      const ser = JSON.stringify(doc);
+      // Genome unchanged (only view/cloud/UI state moved) → nothing to persist.
+      if (ser === this._lastSaved) return;
+      this._lastSaved = ser;
       try {
-        const s = this.state;
-        localStorage.setItem(
-          SAVE_KEY,
-          JSON.stringify({
-            nodes: s.nodes,
-            activeId: s.activeId,
-            mateId: s.mateId,
-            char: s.char,
-            mode: s.mode,
-            params: s.params,
-            mut: s.mut,
-            theme: s.theme,
-            palette: s.palette,
-            font: s.font,
-          }),
-        );
+        localStorage.setItem(SAVE_KEY, ser);
       } catch (e) {}
+      if (this.state.user && this._cloudLoaded) {
+        this.setState({ cloud: "saving" });
+        saveGallery(doc).then((ok) => this.setState({ cloud: ok ? "saved" : "error" }));
+      }
     }, 300);
   }
 
@@ -1823,6 +1911,12 @@ export default class App extends React.Component<Record<string, never>, State> {
       redoStyle:
         "width:27px;height:26px;display:grid;place-items:center;border:1px solid var(--line);border-radius:7px;background:transparent;cursor:pointer;font-size:13px;color:var(--ink);font-family:inherit;" +
         (this._hist && this._hi < this._hist.length - 1 ? "" : "opacity:0.32;cursor:default;"),
+      user: s.user,
+      authConfigured: s.authConfigured,
+      showLogin: s.authConfigured && !s.user,
+      cloudLabel:
+        s.cloud === "saving" ? "☁ Saving…" : s.cloud === "saved" ? "☁ Synced" : s.cloud === "error" ? "☁ Offline" : "",
+      doLogout: () => this.doLogout(),
     };
   }
 
@@ -1953,6 +2047,55 @@ export default class App extends React.Component<Record<string, never>, State> {
             >
               ?
             </H>
+            {v.user ? (
+              <div style={st("display:flex;align-items:center;gap:10px;")}>
+                {v.cloudLabel && (
+                  <span
+                    style={st(
+                      "font-family:'Geist Mono',monospace;font-size:9.5px;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);",
+                    )}
+                  >
+                    {v.cloudLabel}
+                  </span>
+                )}
+                <H
+                  tag="button"
+                  type="button"
+                  onClick={v.doLogout}
+                  title={"Signed in as " + v.user.login + " — click to log out"}
+                  css="display:inline-flex;align-items:center;gap:7px;background:none;border:0;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;padding:2px 0;"
+                  hov="opacity:0.62;"
+                >
+                  <img
+                    src={v.user.avatar}
+                    alt=""
+                    width={22}
+                    height={22}
+                    style={st(
+                      "width:22px;height:22px;border-radius:50%;border:1px solid var(--line-strong);display:block;",
+                    )}
+                  />
+                  <span style={st("max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;")}>
+                    {v.user.login}
+                  </span>
+                </H>
+              </div>
+            ) : (
+              v.showLogin && (
+                <H
+                  tag="a"
+                  href="/auth/login"
+                  title="Sign in with GitHub to sync your gallery across devices"
+                  css="display:inline-flex;align-items:center;gap:8px;text-decoration:none;background:none;border:0;font:inherit;font-size:13.5px;color:var(--ink);cursor:pointer;padding:8px 0;"
+                  hov="opacity:0.62;"
+                >
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"></path>
+                  </svg>
+                  Sign in
+                </H>
+              )
+            )}
             <span style={st("width:1px;height:24px;background:var(--line);")}></span>
             <button
               type="button"
