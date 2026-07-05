@@ -1,0 +1,14 @@
+# Cloudflare Worker (static assets) for Generative Glyphs.
+# Serves the Vite production build in ./dist as an assets-only Worker and binds
+# it to the custom subdomain. Deploy with `npm run deploy`, or let Cloudflare
+# Workers Builds run `npm run build && npx wrangler deploy` on every push.
+name = "generative-glyphs"
+compatibility_date = "2025-06-01"
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+
+[[routes]]
+pattern = "glyphs.mareevapps.com"
+custom_domain = true

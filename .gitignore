@@ -5,3 +5,6 @@ dist
 .env.local
 coverage
 *.tsbuildinfo
+
+# Cloudflare Wrangler
+.wrangler
