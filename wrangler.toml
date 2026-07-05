@@ -24,4 +24,4 @@ id = "d0485d8c002a4af19adf338afdbc13ac"
 # App. The secret is sensitive — set it with:
 #   npx wrangler secret put GITHUB_CLIENT_SECRET
 [vars]
-GITHUB_CLIENT_ID = ""
+GITHUB_CLIENT_ID = "Ov23liXx4PxwfcuxK5Au"
