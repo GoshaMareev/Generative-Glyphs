@@ -1,3 +1,5 @@
+import { LabDocument, normalizeDocument } from "../src/lab-document";
+
 // Pure, dependency-free helpers for the Generative Glyphs auth/API Worker.
 // Kept separate from index.ts so they can be unit-tested under Node/Vitest
 // without the Cloudflare runtime.
@@ -53,15 +55,6 @@ export function buildAuthorizeUrl(clientId: string, redirectUri: string, state: 
 
 // Accept a gallery document only if it looks like a saved lab state and is not
 // absurdly large. Returns the parsed object or null.
-export function sanitizeGallery(raw: unknown): Record<string, unknown> | null {
-  if (!raw || typeof raw !== "object") return null;
-  const d = raw as Record<string, unknown>;
-  if (!Array.isArray(d.nodes) || d.nodes.length === 0 || d.nodes.length > 400) return null;
-  const ok = (d.nodes as unknown[]).every((n) => {
-    if (!n || typeof n !== "object") return false;
-    const node = n as Record<string, unknown>;
-    return typeof node.id === "string" && typeof node.char === "string" && !!node.params && typeof node.params === "object";
-  });
-  if (!ok) return null;
-  return d;
+export function sanitizeGallery(raw: unknown): LabDocument | null {
+  return normalizeDocument(raw);
 }

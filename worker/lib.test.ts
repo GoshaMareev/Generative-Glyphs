@@ -47,7 +47,11 @@ describe("buildAuthorizeUrl", () => {
 describe("sanitizeGallery", () => {
   const good = { nodes: [{ id: "n1", char: "&", params: { weight: 0.5 } }], activeId: "n1" };
   it("accepts a well-formed doc", () => {
-    expect(sanitizeGallery(good)).toEqual(good);
+    expect(sanitizeGallery(good)).toMatchObject({ schemaVersion: 1, activeId: "n1", nodes: [{ id: "n1", char: "&", params: { weight: 0.5 } }] });
+  });
+  it("rejects duplicate ids and broken ancestry at the API boundary", () => {
+    expect(sanitizeGallery({ nodes: [good.nodes[0], good.nodes[0]] })).toBeNull();
+    expect(sanitizeGallery({ nodes: [{ ...good.nodes[0], parent: "missing" }] })).toBeNull();
   });
   it("rejects junk", () => {
     expect(sanitizeGallery(null)).toBeNull();

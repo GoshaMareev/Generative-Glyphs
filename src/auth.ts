@@ -23,14 +23,17 @@ export async function fetchMe(): Promise<MeResponse> {
   }
 }
 
-export async function fetchGallery(): Promise<any | null> {
+export type GalleryResponse = { ok: true; gallery: unknown | null } | { ok: false };
+
+export async function fetchGallery(): Promise<GalleryResponse> {
   try {
     const r = await fetch("/api/gallery", { credentials: "same-origin" });
-    if (!r.ok) return null;
+    if (!r.ok) return { ok: false };
     const d = await r.json();
-    return d && d.gallery ? d.gallery : null;
+    if (!d || !("gallery" in d)) return { ok: false };
+    return { ok: true, gallery: d.gallery };
   } catch {
-    return null;
+    return { ok: false };
   }
 }
 

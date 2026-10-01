@@ -32,7 +32,8 @@ import {
   THEMES,
 } from "./glyph-core";
 
-const SAVE_KEY = "generative-glyphs.hybrid.v1";
+import { FONTS, LabDocument, MAX_NODES, normalizeDocument, parseDocument, parseSharedGlyph, SAVE_KEY } from "./lab-document";
+import { EXPORT_SIZES, exportFilename } from "./export-settings";
 
 interface State {
   theme: "light" | "dark";
@@ -63,6 +64,9 @@ interface State {
   user: GGUser | null;
   authConfigured: boolean;
   cloud: "" | "saving" | "saved" | "error";
+  storageError: boolean;
+  notice: string;
+  exporting: boolean;
 }
 
 interface Geo {
@@ -100,7 +104,7 @@ function H(props: any): React.ReactElement {
   );
 }
 
-export default class App extends React.Component<Record<string, never>, State> {
+export default class App extends React.Component<{}, State> {
   root = React.createRef<HTMLDivElement>();
   can = React.createRef<HTMLCanvasElement>();
   themes = THEMES;
@@ -119,7 +123,7 @@ export default class App extends React.Component<Record<string, never>, State> {
   raf: number | null = null;
   exportRaf: number | null = null;
   _onKey: ((e: KeyboardEvent) => void) | null = null;
-  _hist: any[] = [];
+  _hist: LabDocument[] = [];
   _hi = 0;
   _histT: any = null;
   _saveT: any = null;
@@ -131,8 +135,16 @@ export default class App extends React.Component<Record<string, never>, State> {
   _elast = 0;
   _cloudLoaded = false;
   _lastSaved = "";
+  _cloudSaved = "";
+  _cloudQueued = "";
+  _openedShare = false;
+  _cloudQueue: Promise<void> = Promise.resolve();
+  _mounted = false;
+  _onPageHide = () => this.persistLocal();
+  _onVisibility = () => { if (document.visibilityState === "hidden") this.persistLocal(); };
+  _cancelRecording: (() => void) | null = null;
 
-  constructor(props: Record<string, never>) {
+  constructor(props: {}) {
     super(props);
     const nodes0 = initialNodes();
     const state: State = {
@@ -146,7 +158,7 @@ export default class App extends React.Component<Record<string, never>, State> {
       view: "lab",
       exportOpen: false,
       exportFormat: "png",
-      exportRes: "4k",
+      exportRes: "2k",
       exportBg: false,
       galleryFilter: "all",
       exportTab: "download",
@@ -164,6 +176,9 @@ export default class App extends React.Component<Record<string, never>, State> {
       user: null,
       authConfigured: false,
       cloud: "",
+      storageError: false,
+      notice: "",
+      exporting: false,
     };
     state.char = nodes0[0].char;
     state.mode = nodes0[0].mode;
@@ -171,20 +186,11 @@ export default class App extends React.Component<Record<string, never>, State> {
 
     const saved = this.loadSaved();
     if (saved) {
-      state.nodes = saved.nodes;
-      state.activeId = saved.activeId || saved.nodes[0].id;
-      state.mateId = saved.mateId || null;
-      state.char = saved.char != null ? saved.char : state.char;
-      state.mode = saved.mode || state.mode;
-      state.params = saved.params || state.params;
-      state.mut = saved.mut || state.mut;
-      state.theme = saved.theme || state.theme;
-      if (saved.palette) state.palette = saved.palette;
-      if (saved.font) state.font = saved.font;
+      Object.assign(state, saved);
       let mx = 6;
       saved.nodes.forEach((n: GNode) => {
         const k = parseInt(String(n.id).replace(/[^0-9]/g, ""), 10);
-        if (!isNaN(k) && k > mx) mx = k;
+        if (Number.isSafeInteger(k) && k < Number.MAX_SAFE_INTEGER && k > mx) mx = k;
       });
       this.nid = mx + 1;
     }
@@ -217,6 +223,9 @@ export default class App extends React.Component<Record<string, never>, State> {
   }
 
   componentDidMount() {
+    this._mounted = true;
+    window.addEventListener("pagehide", this._onPageHide);
+    document.addEventListener("visibilitychange", this._onVisibility);
     this.applyTheme(this.state.theme);
     this.startLoop();
     this._onKey = (e: KeyboardEvent) => {
@@ -272,18 +281,13 @@ export default class App extends React.Component<Record<string, never>, State> {
     try {
       const mm = (location.hash || "").match(/g=([^&]+)/);
       if (mm) {
-        const obj = JSON.parse(decodeURIComponent(mm[1]));
-        if (obj && obj.c != null) {
-          this.setState({
-            char: obj.c,
-            mode: obj.m || "dots",
-            params: obj.p || this.state.params,
-            font: obj.f || "Instrument Serif",
-            palette: obj.pal || { ink: "", accent: "" },
-            theme: obj.th || this.state.theme,
-            activeId: null,
-          });
-          this.applyTheme(obj.th || this.state.theme);
+        const glyph = parseSharedGlyph(mm[1]);
+        if (glyph) {
+          const { time, ...settings } = glyph;
+          this._openedShare = true;
+          this.t = time;
+          this.setState({ ...settings, frozen: true, activeId: null });
+          this.applyTheme(glyph.theme);
           this._maskKey = null;
         }
         try {
@@ -313,77 +317,81 @@ export default class App extends React.Component<Record<string, never>, State> {
         history.replaceState(null, "", location.pathname + location.hash);
       }
     } catch (e) {}
+    const atStart = JSON.stringify(this.currentDoc());
+    const openedShare = this._openedShare;
     const me = await fetchMe();
-    this.setState({ authConfigured: me.configured, user: me.user });
+    if (!this._mounted) return;
+    await new Promise<void>(resolve => this.setState({ authConfigured: me.configured, user: me.user }, resolve));
     if (!me.user) return;
-    const cloud = await fetchGallery();
-    if (cloud && Array.isArray(cloud.nodes) && cloud.nodes.length) {
+    const response = await fetchGallery();
+    if (!this._mounted || this.state.user?.login !== me.user.login) return;
+    if (!response.ok) { this.setState({ cloud: "error" }); return; }
+    const cloud = normalizeDocument(response.gallery);
+    if (response.gallery !== null && !cloud) { this.setState({ cloud: "error" }); return; }
+    this._cloudLoaded = true;
+    // An edit made during login/loading, or an opened share, wins locally.
+    if (cloud && !openedShare && JSON.stringify(this.currentDoc()) === atStart) {
       this.applyCloud(cloud);
-      this._cloudLoaded = true;
     } else {
-      // First sign-in with nothing in the cloud yet: seed it from local state.
-      this._cloudLoaded = true;
       this.pushCloud();
     }
   }
 
-  currentDoc() {
+  currentDoc(): LabDocument {
     const s = this.state;
     return {
-      nodes: s.nodes,
-      activeId: s.activeId,
-      mateId: s.mateId,
-      char: s.char,
-      mode: s.mode,
-      params: s.params,
-      mut: s.mut,
-      theme: s.theme,
-      palette: s.palette,
-      font: s.font,
+      schemaVersion: 1,
+      nodes: s.nodes, activeId: s.activeId, mateId: s.mateId,
+      char: s.char, mode: s.mode, params: s.params, mut: s.mut,
+      theme: s.theme, palette: s.palette, font: s.font,
     };
   }
 
-  applyCloud(d: any) {
-    d.nodes.forEach((n: any) => {
-      for (const k in n.params) {
-        const val = n.params[k];
-        n.params[k] = typeof val === "number" && isFinite(val) ? Math.max(0, Math.min(1, val)) : 0.5;
-      }
-    });
+  applyCloud(doc: LabDocument) {
+    const d = normalizeDocument(doc);
+    if (!d) return;
     let mx = 6;
-    d.nodes.forEach((n: any) => {
-      const k = parseInt(String(n.id).replace(/[^0-9]/g, ""), 10);
-      if (!isNaN(k) && k > mx) mx = k;
+    d.nodes.forEach(n => {
+      const k = parseInt(n.id.replace(/[^0-9]/g, ""), 10);
+      if (Number.isSafeInteger(k) && k < Number.MAX_SAFE_INTEGER) mx = Math.max(mx, k);
     });
     this.nid = mx + 1;
     this._maskKey = null;
-    const theme = d.theme || this.state.theme;
-    this.applyTheme(theme);
-    this.setState({
-      nodes: d.nodes,
-      activeId: d.activeId || d.nodes[0].id,
-      mateId: d.mateId || null,
-      char: d.char != null ? d.char : this.state.char,
-      mode: d.mode || this.state.mode,
-      params: d.params || this.state.params,
-      mut: d.mut || this.state.mut,
-      theme,
-      palette: d.palette || this.state.palette,
-      font: d.font || this.state.font,
+    this._cloudSaved = JSON.stringify(d);
+    this._cloudQueued = this._cloudSaved;
+    this.applyTheme(d.theme);
+    const { schemaVersion: _version, ...settings } = d;
+    this.setState(settings, () => {
+      clearTimeout(this._histT);
+      this._hist = [this.snapshot()];
+      this._hi = 0;
+      this.forceUpdate();
     });
   }
 
   pushCloud() {
-    if (!this.state.user) return;
-    const doc = this.currentDoc();
-    this._lastSaved = JSON.stringify(doc);
+    if (!this.state.user || !this._cloudLoaded) return;
+    const doc = this.snapshot();
+    const serialized = JSON.stringify(doc);
+    if (serialized === (this._cloudQueued || this._cloudSaved)) return;
+    this._cloudQueued = serialized;
+    const login = this.state.user.login;
     this.setState({ cloud: "saving" });
-    saveGallery(doc).then((ok) => this.setState({ cloud: ok ? "saved" : "error" }));
+    // Serialize writes so a slow old request cannot overwrite a newer edit.
+    this._cloudQueue = this._cloudQueue.then(async () => {
+      if (!this._mounted || this.state.user?.login !== login) return;
+      const ok = await saveGallery(doc);
+      if (!this._mounted || this.state.user?.login !== login) return;
+      if (ok) this._cloudSaved = serialized;
+      if (JSON.stringify(this.currentDoc()) === serialized) this.setState({ cloud: ok ? "saved" : "error" });
+    });
   }
 
   doLogout() {
     logout().then(() => {
       this._cloudLoaded = false;
+      this._cloudSaved = "";
+      this._cloudQueued = "";
       this.setState({ user: null, cloud: "" });
     });
   }
@@ -406,6 +414,13 @@ export default class App extends React.Component<Record<string, never>, State> {
   }
 
   componentWillUnmount() {
+    this._mounted = false;
+    this.persistLocal();
+    clearTimeout(this._saveT);
+    clearTimeout(this._histT);
+    window.removeEventListener("pagehide", this._onPageHide);
+    document.removeEventListener("visibilitychange", this._onVisibility);
+    this._cancelRecording?.();
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.exportRaf) cancelAnimationFrame(this.exportRaf);
     if (this._onKey) window.removeEventListener("keydown", this._onKey);
@@ -439,85 +454,46 @@ export default class App extends React.Component<Record<string, never>, State> {
     }
   }
 
-  loadSaved(): any {
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw || raw.length > 600000) return null;
-      const d = JSON.parse(raw);
-      if (!d || !Array.isArray(d.nodes) || !d.nodes.length || d.nodes.length > 400) return null;
-      const ok = d.nodes.every(
-        (n: any) => n && typeof n.id === "string" && typeof n.char === "string" && n.params && typeof n.params === "object",
-      );
-      if (!ok) return null;
-      d.nodes.forEach((n: any) => {
-        for (const k in n.params) {
-          const v = n.params[k];
-          n.params[k] = typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5;
-        }
-      });
-      return d;
-    } catch (e) {
-      return null;
-    }
+  loadSaved(): LabDocument | null {
+    try { return parseDocument(localStorage.getItem(SAVE_KEY)); } catch { return null; }
   }
 
-  snapshot() {
-    const s = this.state;
-    return JSON.parse(
-      JSON.stringify({
-        nodes: s.nodes,
-        activeId: s.activeId,
-        mateId: s.mateId,
-        char: s.char,
-        mode: s.mode,
-        params: s.params,
-        mut: s.mut,
-        theme: s.theme,
-        palette: s.palette,
-        font: s.font,
-      }),
-    );
+  snapshot(): LabDocument {
+    return JSON.parse(JSON.stringify(this.currentDoc()));
+  }
+
+  flushHistory() {
+    clearTimeout(this._histT);
+    const snap = this.snapshot();
+    if (JSON.stringify(this._hist[this._hi]) === JSON.stringify(snap)) return false;
+    this._hist = this._hist.slice(0, this._hi + 1);
+    this._hist.push(snap);
+    if (this._hist.length > 60) this._hist.shift();
+    this._hi = this._hist.length - 1;
+    return true;
   }
 
   recordHistory() {
     if (this._restoring) return;
     clearTimeout(this._histT);
     this._histT = setTimeout(() => {
-      const snap = this.snapshot();
-      if (this._hi >= 0 && JSON.stringify(this._hist[this._hi]) === JSON.stringify(snap)) return;
-      this._hist = this._hist.slice(0, this._hi + 1);
-      this._hist.push(snap);
-      if (this._hist.length > 60) this._hist.shift();
-      this._hi = this._hist.length - 1;
-      this.forceUpdate();
+      if (this.flushHistory()) this.forceUpdate();
     }, 350);
   }
 
-  applySnapshot(snap: any) {
+  applySnapshot(snap: LabDocument) {
+    clearTimeout(this._histT);
     this._restoring = true;
-    this.mask = this.maskFor(snap.char, this.state.font);
     this._maskKey = null;
     this.applyTheme(snap.theme);
-    this.setState(
-      {
-        nodes: snap.nodes,
-        activeId: snap.activeId,
-        mateId: snap.mateId,
-        char: snap.char,
-        mode: snap.mode,
-        params: snap.params,
-        mut: snap.mut,
-        theme: snap.theme,
-        palette: snap.palette,
-      },
-      () => {
-        this._restoring = false;
-        this.forceUpdate();
-      },
-    );
+    this.setState(JSON.parse(JSON.stringify(snap)), () => {
+      this._restoring = false;
+      this.forceUpdate();
+    });
   }
 
   undo() {
+    this.flushHistory();
     if (this._hi > 0) {
       this._hi--;
       this.applySnapshot(this._hist[this._hi]);
@@ -525,27 +501,30 @@ export default class App extends React.Component<Record<string, never>, State> {
   }
 
   redo() {
+    this.flushHistory();
     if (this._hist && this._hi < this._hist.length - 1) {
       this._hi++;
       this.applySnapshot(this._hist[this._hi]);
     }
   }
 
+  persistLocal() {
+    const serialized = JSON.stringify(this.currentDoc());
+    if (serialized === this._lastSaved) return;
+    try {
+      localStorage.setItem(SAVE_KEY, serialized);
+      this._lastSaved = serialized;
+      if (this._mounted && this.state.storageError) this.setState({ storageError: false });
+    } catch {
+      if (this._mounted && !this.state.storageError) this.setState({ storageError: true });
+    }
+  }
+
   saveState() {
     clearTimeout(this._saveT);
     this._saveT = setTimeout(() => {
-      const doc = this.currentDoc();
-      const ser = JSON.stringify(doc);
-      // Genome unchanged (only view/cloud/UI state moved) → nothing to persist.
-      if (ser === this._lastSaved) return;
-      this._lastSaved = ser;
-      try {
-        localStorage.setItem(SAVE_KEY, ser);
-      } catch (e) {}
-      if (this.state.user && this._cloudLoaded) {
-        this.setState({ cloud: "saving" });
-        saveGallery(doc).then((ok) => this.setState({ cloud: ok ? "saved" : "error" }));
-      }
+      this.persistLocal();
+      this.pushCloud();
     }, 300);
   }
 
@@ -628,7 +607,7 @@ export default class App extends React.Component<Record<string, never>, State> {
       return;
     }
     if (this.exportRaf) return;
-    this._et = 0;
+    this._et = this.t;
     this._elast = performance.now();
     const loop = () => {
       if (!this.state.exportOpen || !this.root.current) {
@@ -640,7 +619,7 @@ export default class App extends React.Component<Record<string, never>, State> {
         const now = performance.now();
         const dt = Math.min(0.05, (now - this._elast) / 1000);
         this._elast = now;
-        if (!this.state.frozen) this._et += dt * (0.25 + this.state.params.speed * 1.4);
+        if (!this.state.frozen) this._et += dt * (0.15 + this.state.params.speed * 1.5);
         try {
           this.renderExportPreview(cv, this._et);
         } catch (e) {}
@@ -663,53 +642,36 @@ export default class App extends React.Component<Record<string, never>, State> {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const th = this.themes[this.state.theme];
-    const bg = this.state.exportBg ? th.bg : null;
+    const bg = this.state.exportBg || this.state.exportFormat === "jpg" ? th.bg
+      : ["gif", "webm"].includes(this.state.exportFormat) ? th.stage : null;
     this.renderFrame(ctx, Math.min(w, h), this.state.mode, this.state.params, this.state.char, this.state.theme, t, bg);
   }
 
   exportNow() {
+    if (this.state.exporting) return;
     if (this.state.exportFormat === "gif") return this.exportGif();
     if (this.state.exportFormat === "webm") return this.exportWebm();
-    const map: Record<string, number> = { "2k": 2048, "4k": 4096, "8k": 8192 };
-    const size = Math.min(map[this.state.exportRes] || 2048, 2048);
+    const doc = this.snapshot();
+    const format = this.state.exportFormat;
+    const size = EXPORT_SIZES[this.state.exportRes] || 2048;
     const off = document.createElement("canvas");
-    off.width = size;
-    off.height = size;
+    off.width = off.height = size;
     const ctx = off.getContext("2d");
     if (!ctx) return;
-    const th = this.themes[this.state.theme];
-    if (this.state.exportBg) {
-      ctx.fillStyle = th.bg;
-      ctx.fillRect(0, 0, size, size);
-    }
-    const box = size * 0.78,
-      ox = (size - box) / 2,
-      oy = (size - box) / 2;
-    const geo: Geo = { ctx, box, ox, oy, th, p: this.state.params, t: this.t };
-    const saved = this.mask;
-    this.mask = this.maskFor(this.state.char, this.state.font);
-    this.paintMode(this.state.mode, geo);
-    ctx.globalAlpha = 1;
-    this.mask = saved;
-    const fmt = this.state.exportFormat === "jpg" ? "image/jpeg" : "image/png";
-    let url: string;
+    const bg = this.state.exportBg || format === "jpg" ? this.themes[doc.theme].bg : null;
+    const filename = exportFilename(seedFrom(doc.char, doc.params), format, this.state.exportRes);
+    this.setState({ exporting: true, notice: "" });
     try {
-      url = off.toDataURL(fmt, 0.92);
-    } catch (e) {
-      return;
+      this.renderFrame(ctx, size, doc.mode, doc.params, doc.char, doc.theme, this.t, bg, doc);
+      off.toBlob(blob => {
+        if (!this._mounted) return;
+        this.setState({ exporting: false });
+        if (blob) this.downloadBlob(blob, filename);
+        else this.setState({ notice: "Image export failed. Try a smaller resolution." });
+      }, format === "jpg" ? "image/jpeg" : "image/png", 0.92);
+    } catch {
+      this.setState({ exporting: false, notice: "Image export failed. Try a smaller resolution." });
     }
-    const a = document.createElement("a");
-    a.href = url;
-    a.download =
-      "glyph-" +
-      seedFrom(this.state.char, this.state.params) +
-      "-" +
-      this.state.exportRes +
-      "." +
-      (this.state.exportFormat === "jpg" ? "jpg" : "png");
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
   }
 
   downloadBlob(blob: Blob, name: string) {
@@ -732,8 +694,10 @@ export default class App extends React.Component<Record<string, never>, State> {
     theme: "light" | "dark",
     t: number,
     bgColor: string | null,
+    appearance = { font: this.state.font, palette: this.state.palette },
   ) {
-    const th = this.themedGlyph(theme);
+    const base = this.themes[theme];
+    const th = { ...base, glyphInk: appearance.palette.ink || base.glyphInk, glyphAccent: appearance.palette.accent || base.glyphAccent };
     ctx.clearRect(0, 0, size, size);
     if (bgColor) {
       ctx.fillStyle = bgColor;
@@ -746,11 +710,14 @@ export default class App extends React.Component<Record<string, never>, State> {
     const saved = this.mask,
       sm = this.mouse.active;
     this.mouse.active = false;
-    this.mask = this.maskFor(char, this.state.font);
-    this.paintMode(mode, geo);
-    ctx.globalAlpha = 1;
-    this.mask = saved;
-    this.mouse.active = sm;
+    try {
+      this.mask = this.maskFor(char, appearance.font);
+      this.paintMode(mode, geo);
+    } finally {
+      ctx.globalAlpha = 1;
+      this.mask = saved;
+      this.mouse.active = sm;
+    }
   }
 
   hexRgb(h: string): number[] {
@@ -827,7 +794,9 @@ export default class App extends React.Component<Record<string, never>, State> {
         emit(prefix);
         dict.set(key, next);
         next++;
-        if (next === 1 << codeSize && codeSize < 12) codeSize++;
+        // Decoder creates entries one emitted code behind the encoder.
+        // Grow only after the boundary entry, so both read the same width.
+        if (next > 1 << codeSize && codeSize < 12) codeSize++;
         if (next === 4096) {
           emit(clear);
           dict = new Map();
@@ -838,6 +807,7 @@ export default class App extends React.Component<Record<string, never>, State> {
       }
     }
     emit(prefix);
+    if (next === 1 << codeSize && codeSize < 12) codeSize++;
     emit(eoi);
     if (curBits > 0) out.push(cur & 0xff);
     return out;
@@ -889,7 +859,7 @@ export default class App extends React.Component<Record<string, never>, State> {
     off.height = size;
     const ctx = off.getContext("2d");
     if (!ctx) return;
-    const th = this.themes[this.state.theme];
+    const th = this.themedGlyph(this.state.theme);
     const bg = this.state.exportBg ? th.bg : th.stage;
     const pal = this.gifPalette(th, bg);
     const cache = new Int16Array(32768).fill(-1);
@@ -921,54 +891,84 @@ export default class App extends React.Component<Record<string, never>, State> {
 
   exportWebm() {
     const size = 512;
+    const doc = this.snapshot();
     const off = document.createElement("canvas");
-    off.width = size;
-    off.height = size;
+    off.width = off.height = size;
     const ctx = off.getContext("2d");
     if (!ctx) return;
-    let stream: MediaStream, rec: MediaRecorder;
-    if (!(window as any).MediaRecorder || !(off as any).captureStream) {
-      return this.exportGif();
-    }
-    let mt = "";
-    const cand = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
-    for (let i = 0; i < cand.length; i++) {
-      try {
-        if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(cand[i])) {
-          mt = cand[i];
-          break;
-        }
-      } catch (e) {}
-    }
+    const fallback = () => {
+      this.setState({ notice: "Video recording is unavailable in this browser. Exported GIF instead." });
+      this.exportGif();
+    };
+    if (!window.MediaRecorder || !off.captureStream) return fallback();
+    const candidates = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+    const mime = candidates.find(type => MediaRecorder.isTypeSupported(type));
+    let stream: MediaStream | undefined;
+    let rec: MediaRecorder;
     try {
-      stream = (off as any).captureStream(30);
-      rec = mt ? new MediaRecorder(stream, { mimeType: mt }) : new MediaRecorder(stream);
-    } catch (e) {
-      return this.exportGif();
+      stream = off.captureStream(30);
+      rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    } catch {
+      stream?.getTracks().forEach(track => track.stop());
+      return fallback();
     }
-    const ext = mt.indexOf("mp4") >= 0 ? "mp4" : "webm";
+    const actualMime = rec.mimeType || mime || "video/webm";
+    const ext = actualMime.includes("mp4") ? "mp4" : "webm";
     const chunks: Blob[] = [];
-    rec.ondataavailable = (e) => {
-      if (e.data && e.data.size) chunks.push(e.data);
+    let frame: number | null = null;
+    let cancelled = false;
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (frame !== null) cancelAnimationFrame(frame);
+      stream?.getTracks().forEach(track => track.stop());
+      this._cancelRecording = null;
+    };
+    this._cancelRecording = () => {
+      cancelled = true;
+      if (rec.state !== "inactive") rec.stop();
+      cleanup();
+    };
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onerror = () => {
+      cancelled = true;
+      cleanup();
+      if (rec.state !== "inactive") rec.stop();
+      if (this._mounted) this.setState({ exporting: false, notice: "Video recording failed. Try GIF instead." });
     };
     rec.onstop = () => {
-      this.downloadBlob(
-        new Blob(chunks, { type: mt || "video/webm" }),
-        "glyph-" + seedFrom(this.state.char, this.state.params) + "." + ext,
-      );
+      cleanup();
+      if (!this._mounted || cancelled) return;
+      this.setState({ exporting: false });
+      if (!chunks.length) {
+        this.setState({ notice: "Video recording produced no frames. Try GIF instead." });
+        return;
+      }
+      this.downloadBlob(new Blob(chunks, { type: actualMime }), exportFilename(seedFrom(doc.char, doc.params), ext, ""));
+      if (ext === "mp4") this.setState({ notice: "This browser recorded MP4. Your download uses the .mp4 extension." });
     };
-    const th = this.themes[this.state.theme];
+    const th = this.themes[doc.theme];
     const bg = this.state.exportBg ? th.bg : th.stage;
+    const phase = this.t;
     const start = performance.now();
     const loop = () => {
-      const now = performance.now();
-      const t = ((now - start) / 1000) * (0.4 + this.state.params.speed * 1.4);
-      this.renderFrame(ctx, size, this.state.mode, this.state.params, this.state.char, this.state.theme, t, bg);
-      if (now - start < 3000) requestAnimationFrame(loop);
-      else rec.stop();
+      const elapsed = (performance.now() - start) / 1000;
+      try {
+        this.renderFrame(ctx, size, doc.mode, doc.params, doc.char, doc.theme,
+          phase + elapsed * (0.15 + doc.params.speed * 1.5), bg, doc);
+        if (elapsed < 3) frame = requestAnimationFrame(loop);
+        else rec.stop();
+      } catch {
+        rec.onerror?.(new ErrorEvent("error"));
+      }
     };
-    rec.start();
-    loop();
+    this.setState({ exporting: true, notice: "" });
+    try { rec.start(); loop(); } catch {
+      cancelled = true;
+      cleanup();
+      this.setState({ exporting: false, notice: "Video recording failed. Try GIF instead." });
+    }
   }
 
   fallbackCopy(text: string) {
@@ -986,7 +986,7 @@ export default class App extends React.Component<Record<string, never>, State> {
 
   shareUrl(): string {
     const s = this.state;
-    const obj = { c: s.char, m: s.mode, f: s.font, p: s.params, pal: s.palette, th: s.theme };
+    const obj = { c: s.char, m: s.mode, f: s.font, p: s.params, pal: s.palette, th: s.theme, t: this.t };
     return location.origin + location.pathname + "#g=" + encodeURIComponent(JSON.stringify(obj));
   }
 
@@ -1354,7 +1354,7 @@ export default class App extends React.Component<Record<string, never>, State> {
   }
 
   setChar(char: string) {
-    const ch = (char || "").slice(0, 6) || "?";
+    const ch = Array.from(char || "").slice(0, 6).join("") || "?";
     this.setState({ char: ch });
   }
 
@@ -1387,8 +1387,8 @@ export default class App extends React.Component<Record<string, never>, State> {
         target = s.nodes.find((n) => n.id === targetId);
       if (!drag || !target || drag.parent == null) return {} as any;
       const desc = descendants(dragId, s.nodes);
-      if (desc.has(targetId)) return {} as any;
-      return { nodes: s.nodes.map((n) => (n.id === dragId ? { ...n, parent: targetId, parent2: null } : n)) };
+      if (desc.has(targetId) || drag.parent2 === targetId) return {} as any;
+      return { nodes: s.nodes.map((n) => (n.id === dragId ? { ...n, parent: targetId } : n)) };
     });
   }
 
@@ -1409,20 +1409,30 @@ export default class App extends React.Component<Record<string, never>, State> {
   }
 
   commit(kind: string) {
+    this.flushHistory();
+    if (this.state.nodes.length >= MAX_NODES) {
+      this.setState({ notice: "Lineage limit reached (400 nodes). Delete a branch to continue." });
+      return;
+    }
     this.setState((s) => {
-      const A = s.nodes.find((n) => n.id === s.activeId) || s.nodes[0];
-      const id = "n" + this.nid++;
+      const A = s.nodes.find((n) => n.id === s.activeId);
+      if (kind === "breed" && (!A || !s.mateId || s.mateId === A.id)) return null;
+      let id: string;
+      do {
+        id = "n" + this.nid;
+        this.nid = this.nid >= Number.MAX_SAFE_INTEGER ? 1 : this.nid + 1;
+      } while (s.nodes.some(n => n.id === id));
       let node: GNode;
       if (kind === "fork")
-        node = { id, char: s.char, kind: "fork", parent: A.id, parent2: null, mode: s.mode, params: { ...s.params } };
+        node = { id, char: s.char, kind: "fork", parent: A?.id ?? null, parent2: null, mode: s.mode, params: { ...s.params } };
       else if (kind === "breed") {
         const mate = s.nodes.find((n) => n.id === s.mateId);
-        if (!mate || mate.id === A.id) return {} as any;
+        if (!A || !mate || mate.id === A.id) return {} as any;
         node = {
           id,
           char: s.char,
           kind: "breed",
-          parent: A.id,
+          parent: A?.id ?? null,
           parent2: mate.id,
           mode: s.mode,
           params: blend(s.params, mate.params),
@@ -1432,14 +1442,14 @@ export default class App extends React.Component<Record<string, never>, State> {
           id,
           char: s.char,
           kind: s.mut === "random" ? "mutate" : s.mut,
-          parent: A.id,
+          parent: A?.id ?? null,
           parent2: null,
           mode: s.mode,
           params: applyMutation(s.params, s.mut),
         };
       }
       return { nodes: [...s.nodes, node], activeId: id, char: node.char, mode: node.mode, params: { ...node.params } };
-    });
+    }, () => { this.flushHistory(); this.forceUpdate(); });
   }
 
   deleteNode(id: string) {
@@ -1455,6 +1465,7 @@ export default class App extends React.Component<Record<string, never>, State> {
         activeId = target.parent && remaining.some((n) => n.id === target.parent) ? target.parent : remaining[0].id;
       const an = remaining.find((n) => n.id === activeId) || remaining[0];
       const mateId = s.mateId && desc.has(s.mateId) ? null : s.mateId;
+      if (s.activeId === null) return { nodes: remaining, mateId };
       return { nodes: remaining, activeId: an.id, mateId, char: an.char, mode: an.mode, params: { ...an.params } };
     });
   }
@@ -1516,7 +1527,7 @@ export default class App extends React.Component<Record<string, never>, State> {
     });
 
     const nodes = s.nodes;
-    const byId: Record<string, GNode> = {};
+    const byId: Record<string, GNode> = Object.create(null);
     nodes.forEach((n) => {
       byId[n.id] = n;
     });
@@ -1536,7 +1547,7 @@ export default class App extends React.Component<Record<string, never>, State> {
       pad = 16,
       NODE = 46;
     const rowByGen: Record<number, number> = {};
-    const pos: Record<string, { gen: number; r: number }> = {};
+    const pos: Record<string, { gen: number; r: number }> = Object.create(null);
     nodes.forEach((n) => {
       const gen = depthOf(n);
       const r = rowByGen[gen] || 0;
@@ -1656,7 +1667,7 @@ export default class App extends React.Component<Record<string, never>, State> {
     const nodeCountLabel = String(nodes.length).padStart(2, "0");
     const mateNode = nodes.find((n) => n.id === s.mateId);
     const activeNode = nodes.find((n) => n.id === s.activeId) || nodes[0];
-    const canBreed = !!(mateNode && mateNode.id !== s.activeId);
+    const canBreed = !!(s.activeId && mateNode && mateNode.id !== s.activeId);
     const rowStyle = () =>
       "display:grid;grid-template-columns:1fr auto auto;gap:16px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-family:'Geist Mono',monospace;font-size:11px;";
     const numStyle = (ch: boolean) =>
@@ -1744,8 +1755,8 @@ export default class App extends React.Component<Record<string, never>, State> {
       onClick: () => this.setState({ exportFormat: v }),
     }));
     const animated = s.exportFormat === "gif" || s.exportFormat === "webm";
-    const resBtns = ["2k", "4k", "8k"].map((v) => ({
-      label: v.toUpperCase(),
+    const resBtns = Object.keys(EXPORT_SIZES).map((v) => ({
+      label: EXPORT_SIZES[v] + " px",
       style:
         "flex:1;text-align:center;padding:12px 0;font-family:'Geist Mono',monospace;font-size:12px;cursor:pointer;border:0;background:" +
         (s.exportRes === v ? "var(--ink)" : "transparent") +
@@ -1850,8 +1861,11 @@ export default class App extends React.Component<Record<string, never>, State> {
       exportModeName: modeNameOf(s.mode),
       exportFormatUpper: s.exportFormat.toUpperCase(),
       exportIsAnimated: animated,
-      exportFilename:
-        "glyph-" + seedFrom(s.char, s.params) + (animated ? "" : "-" + s.exportRes) + "." + s.exportFormat,
+      exportFilename: exportFilename(seedFrom(s.char, s.params), s.exportFormat, s.exportRes),
+      exporting: s.exporting,
+      exportDetails: s.exportFormat === "gif" ? "360 × 360 px · 18 frames · opaque background"
+        : s.exportFormat === "webm" ? "512 × 512 px · 3 seconds · MP4 or GIF fallback"
+        : `${EXPORT_SIZES[s.exportRes] || 2048} × ${EXPORT_SIZES[s.exportRes] || 2048} px · ${s.exportFormat === "jpg" || s.exportBg ? "opaque background" : "transparent background"}`,
       isDownloadTab: s.exportTab !== "embed",
       isEmbedTab: s.exportTab === "embed",
       setDownloadTab: () => this.setState({ exportTab: "download" }),
@@ -1894,7 +1908,7 @@ export default class App extends React.Component<Record<string, never>, State> {
       },
       openHelp: () => this.setState({ onboard: true }),
       font: s.font,
-      fontOptions: ["Instrument Serif", "Cabinet Grotesk", "General Sans", "Geist Mono"],
+      fontOptions: FONTS,
       setFont: (e: any) => {
         const v = e.currentTarget.value;
         this.setState({ font: v });
@@ -2744,6 +2758,12 @@ export default class App extends React.Component<Record<string, never>, State> {
         {v.compareOpen && this.renderCompare(v)}
         {/* EXPORT */}
         {v.exportOpen && this.renderExport(v)}
+        {(this.state.storageError || this.state.notice) && (
+          <div role="status" style={st("position:absolute;bottom:20px;left:50%;transform:translateX(-50%);z-index:100;background:var(--panel2);border:1px solid var(--line-strong);border-radius:9px;padding:12px 16px;font-size:12px;max-width:80%;")}>
+            {this.state.storageError ? "Local save unavailable. Keep this tab open until storage is available." : this.state.notice}
+            {this.state.notice && <button type="button" onClick={() => this.setState({ notice: "" })} aria-label="Dismiss message" style={st("margin-left:12px;background:none;border:0;color:var(--ink);cursor:pointer;")}>×</button>}
+          </div>
+        )}
       </div>
     );
   }
@@ -3068,7 +3088,7 @@ export default class App extends React.Component<Record<string, never>, State> {
                     ))}
                   </div>
                 </div>
-                <div style={st("display:grid;gap:9px;")}>
+                {!v.exportIsAnimated && <div style={st("display:grid;gap:9px;")}>
                   <span
                     style={st(
                       "font-family:'Geist Mono',monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--muted);",
@@ -3083,7 +3103,8 @@ export default class App extends React.Component<Record<string, never>, State> {
                       </button>
                     ))}
                   </div>
-                </div>
+                </div>}
+                <p style={st("margin:0;font-size:12px;color:var(--muted);")}>{v.exportDetails}</p>
                 <div style={st("display:flex;align-items:center;justify-content:space-between;gap:12px;")}>
                   <span
                     style={st(
@@ -3129,10 +3150,11 @@ export default class App extends React.Component<Record<string, never>, State> {
                     tag="button"
                     type="button"
                     onClick={v.exportNow}
+                    disabled={v.exporting}
                     css="height:48px;border:0;border-radius:9px;background:var(--accent);color:#150b08;font:inherit;font-size:14px;font-weight:600;cursor:pointer;"
                     hov="opacity:0.9;"
                   >
-                    Export {v.exportFormatUpper}
+                    {v.exporting ? "Exporting…" : "Export " + v.exportFormatUpper}
                   </H>
                   <H
                     tag="button"
