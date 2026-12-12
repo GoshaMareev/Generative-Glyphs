@@ -74,15 +74,21 @@ export function Inspector({
 }) {
   const s = app.state,
     theme = THEMES[s.theme];
+  const [typing, edit] = useState<string | null>(null);
   return (
     <aside className={css.inspector}>
       <div className={css.fields}>
         <label>
           Glyph
           <input
-            value={s.char}
+            value={typing ?? s.char}
+            onBlur={() => edit(null)}
             onFocus={(e) => e.target.select()}
-            onChange={(e) => app.setChar(e.target.value)}
+            onChange={(e) => {
+              const next = Array.from(e.target.value).slice(0, 6).join("");
+              edit(next);
+              app.setChar(next);
+            }}
           />
         </label>
         <label>

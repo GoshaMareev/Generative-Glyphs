@@ -1,6 +1,8 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 const { PREVIEW_KV_ID: id, PR_NUMBER: pr } = process.env;
 if (!id || !/^[a-f0-9]{32}$/.test(id) || !/^\d+$/.test(pr)) throw Error("Missing preview settings");
+if (readFileSync("wrangler.toml", "utf8").includes(id))
+  throw Error("PR previews require a non-production namespace");
 const config = {
   name: "generative-glyphs-pr-" + pr,
   main: "worker/index.ts",

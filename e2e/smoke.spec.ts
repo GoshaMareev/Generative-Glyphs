@@ -128,8 +128,20 @@ test("animation worker exports a decodable GIF", async ({ page }) => {
   ).toBe(360);
 });
 test("exported embed draws without the lab or a font request", async ({ page, context, browserName }) => {
-  test.skip(browserName !== "chromium", "clipboard test requires clipboard permissions");
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  else
+    await page.evaluate(() => {
+      // Firefox/WebKit lack Playwright clipboard grants. Exercise the real snippet in a blank page.
+      let value = "";
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            value = text;
+          },
+          readText: async () => value,
+        },
+      });
+    });
   await page.keyboard.press("e");
   await page.getByText("Copy animated embed").click();
   await expect(page.getByText("Embed copied")).toBeVisible();
@@ -148,4 +160,94 @@ test("exported embed draws without the lab or a font request", async ({ page, co
     null,
     { timeout: 3000 },
   );
+});
+test("exports Latin, Russian including Ё and digits as 128 SVG and 128 PNG tiles", async ({ page }) => {
+  const { unzipSync, strFromU8 } = await import("fflate");
+  await page.getByRole("button", { name: "Alphabet" }).click();
+  await expect(page.getByRole("alert")).toContainText("Fallback");
+  await page.getByRole("button", { name: "Use Noto Sans" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const dl = page.waitForEvent("download", { timeout: 45000 });
+  await page.getByText("Download ZIP · SVG + PNG").click();
+  const archive = unzipSync(await readFile(await (await dl).path()));
+  expect(Object.keys(archive)).toHaveLength(259);
+  expect(archive["sheet.png"]).toBeTruthy();
+  expect(strFromU8(archive["sheet.svg"])).toContain('viewBox="0 0 3072 2816"');
+  const manifest = JSON.parse(strFromU8(archive["manifest.json"]));
+  expect(manifest.characters).toHaveLength(128);
+  expect(manifest.settings.chars).toContain("Ё");
+  expect(manifest.settings.chars).toContain("ё");
+  for (const { code } of manifest.characters) {
+    expect(strFromU8(archive["svg/" + code + ".svg"])).toContain("<circle");
+    expect(archive["png/" + code + ".png"][0]).toBe(137);
+  }
+});
+test("keeps the gallery read-only on a share URL until explicitly saved", async ({ page }) => {
+  const key = "generative-glyphs.hybrid.v1";
+  await page.getByText("⑂ Fork", { exact: true }).click();
+  await page.waitForFunction((k) => !!localStorage.getItem(k), key);
+  const before = await page.evaluate((k) => localStorage.getItem(k), key);
+  await page.goto("/?share=1#g=" + encodeURIComponent(JSON.stringify({ c: "Q", p: {}, t: 1 })));
+  await expect(page.getByText("Shared glyph", { exact: true })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toEqual(before);
+  await page.getByText("Save to my gallery").click();
+  await expect(page.locator("[data-gg-node]")).toHaveCount(8);
+  await expect(page.getByRole("textbox", { name: "Glyph" })).toHaveValue("&");
+});
+test("JSON import previews, backs up and can be undone", async ({ page }) => {
+  await page.getByText("Project", { exact: true }).click();
+  const file = page.getByLabel("Open JSON");
+  await file.setInputFiles({ name: "invalid.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  await expect(page.getByRole("alert")).toContainText("Cannot open");
+  const old = { schemaVersion: 1, nodes: [{ id: "n1", char: "R", mode: "scan", params: {} }] };
+  await file.setInputFiles({
+    name: "sample.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(old)),
+  });
+  const dl = page.waitForEvent("download");
+  await page.getByText("Back up and replace").click();
+  expect(JSON.parse(await readFile(await (await dl).path(), "utf8")).nodes).toHaveLength(6);
+  await expect(page.locator("[data-gg-node]")).toHaveCount(1);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("[data-gg-node]")).toHaveCount(6);
+});
+test("exports a PNG sequence and a short video or explicit fallback", async ({ page }) => {
+  const { unzipSync } = await import("fflate");
+  await page.keyboard.press("e");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("PNG ZIP", { exact: true }).click();
+  await dialog.getByText("512 px", { exact: true }).click();
+  await dialog.getByRole("combobox").selectOption("1");
+  const seq = page.waitForEvent("download", { timeout: 15000 });
+  await dialog.getByText("Export SEQUENCE").click();
+  const frames = unzipSync(await readFile(await (await seq).path()));
+  expect(Object.keys(frames)).toHaveLength(24);
+  await dialog.getByText("Video", { exact: true }).click();
+  const video = page.waitForEvent("download", { timeout: 12000 });
+  await dialog.getByText("Export video").click();
+  const file = await video;
+  expect(file.suggestedFilename()).toMatch(/\.(webm|mp4|gif)$/);
+  expect((await readFile(await file.path())).length).toBeGreaterThan(250);
+});
+test("same locked seed and phase survive reload and switch across all modes", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const stage = page.locator("[data-stage]");
+  const hashes: string[] = [];
+  for (const n of ["1", "2", "3", "4", "5"]) {
+    await page.keyboard.press(n);
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    hashes.push(await stage.evaluate((el) => (el as HTMLCanvasElement).toDataURL()));
+  }
+  expect(new Set(hashes).size).toBe(5);
+  await page.keyboard.press("1");
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  expect((await stage.evaluate((el) => (el as HTMLCanvasElement).toDataURL())) === hashes[0]).toBe(true);
 });

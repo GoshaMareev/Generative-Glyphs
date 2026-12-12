@@ -1,3 +1,6 @@
+import { letter, type Adjustment } from "../engine/alphabet";
+import { input } from "../engine/renderer";
+import { maskFor } from "../engine/mask";
 import { useEffect, useRef, useState } from "react";
 import { THEMES } from "../glyph-core";
 import { type GlyphSettings } from "../lab-document";
@@ -17,10 +20,12 @@ export function Preview({
   glyph: g,
   time = 0.4,
   series = false,
+  adjustment,
 }: {
   glyph: GlyphSettings;
   time?: number;
   series?: boolean;
+  adjustment?: Adjustment;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = JSON.stringify([
@@ -35,6 +40,7 @@ export function Preview({
     g.duration,
     time,
     series,
+    adjustment,
   ]);
   useEffect(() => {
     const el = ref.current!;
@@ -45,7 +51,12 @@ export function Preview({
         tile.width = tile.height = 256;
         const ctx = tile.getContext("2d");
         if (!ctx) return;
-        paint(ctx, render(g, time), 256, null);
+        paint(
+          ctx,
+          series ? letter(input(g), maskFor(g.char, g.font, true), time, adjustment) : render(g, time),
+          256,
+          null,
+        );
         if (thumbnails.size >= 160) thumbnails.delete(thumbnails.keys().next().value!);
         thumbnails.set(key, tile);
       }

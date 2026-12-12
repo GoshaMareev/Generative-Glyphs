@@ -1,4 +1,5 @@
 import type App from "../App";
+import { exportFilename } from "../export-settings";
 import { Canvas } from "./Canvas";
 import { embed } from "../export/embed";
 import { THEMES } from "../glyph-core";
@@ -84,7 +85,7 @@ export function ExportPanel({ app }: { app: App }) {
           <p>
             {fmt === "svg"
               ? "Editable vectors · no font required"
-              : "Full composition at the selected resolution"}
+              : exportFilename(String(s.seed), fmt, s.exportRes)}
           </p>
         )}
         <button className={css.primary} onClick={() => app.exportNow()}>

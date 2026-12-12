@@ -91,7 +91,7 @@ export default class App extends React.Component<object, State> {
     void this.load();
   }
   componentWillUnmount() {
-    this.persistLocal();
+    if (serialized(this.state) !== serialized(this.base) || this.baseline) this.persistLocal();
     this._mounted = false;
     this.attempt++;
     clearTimeout(this.saveTimer);
@@ -102,7 +102,12 @@ export default class App extends React.Component<object, State> {
     document.removeEventListener("visibilitychange", this.hide);
   }
   componentDidUpdate(_: unknown, prev: State) {
-    if (serialized(prev) === serialized(this.state) && prev.sharing === this.state.sharing) return;
+    const before = documentOf(prev);
+    if (
+      prev.sharing === this.state.sharing &&
+      (Object.keys(before) as (keyof LabDocument)[]).every((key) => before[key] === this.state[key])
+    )
+      return;
     clearTimeout(this.histTimer);
     clearTimeout(this.saveTimer);
     this.histTimer = setTimeout(() => {
@@ -159,8 +164,17 @@ export default class App extends React.Component<object, State> {
     this.queue.reset(remote, result.revision);
     this._cloudLoaded = true;
     const local = this.state.sharing ? this.base : this.snapshot();
+    if (this.state.conflict === "tab" || this.state.conflict === "invalid") {
+      this.patch({ cloud: "" });
+      return;
+    }
     if (remote && serialized(remote) !== serialized(local)) {
-      if (this.baseline || origin !== serialized(this.state) || this.state.conflict) {
+      if (
+        this.baseline ||
+        origin !== serialized(this.state) ||
+        this.state.conflict ||
+        serialized(local) !== serialized(this.initial.initial)
+      ) {
         this.revisionConflict = remote;
         this.patch({ cloud: "conflict", conflict: this.state.conflict || "cloud" });
         return;
@@ -214,7 +228,14 @@ export default class App extends React.Component<object, State> {
     } else {
       this.baseline = readLocal();
       this._lastSaved = "";
+      this._cloudLoaded = false;
       const disk = parseDocument(this.baseline);
+      if (conflict === "invalid" && this.baseline) {
+        this.downloadBlob(
+          new Blob([this.baseline], { type: "application/octet-stream" }),
+          "glyphs-unreadable-backup.txt",
+        );
+      }
       if (useIncoming && disk) {
         this.base = disk;
         this.history.reset(disk);

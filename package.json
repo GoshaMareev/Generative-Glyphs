@@ -1,7 +1,7 @@
 {
   "name": "generative-glyphs",
   "private": true,
-  "version": "0.5.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,7 +14,8 @@
     "format:check": "prettier --check src worker e2e scripts *.ts",
     "typecheck": "tsc -b",
     "test:e2e": "playwright test",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && npm run test:e2e && wrangler deploy --dry-run"
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && npm run test:e2e && wrangler deploy --dry-run",
+    "dev:worker": "npm run build && wrangler dev --local --config wrangler.dev.jsonc"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans": "^5.3.1",

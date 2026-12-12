@@ -146,7 +146,12 @@ export function geometry(
     }
   return frame;
 }
-export function paint(ctx: CanvasRenderingContext2D, frame: RenderFrame, size: number, bg: string | null) {
+export function paint(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  frame: RenderFrame,
+  size: number,
+  bg: string | null,
+) {
   ctx.save();
   try {
     ctx.clearRect(0, 0, size, size);

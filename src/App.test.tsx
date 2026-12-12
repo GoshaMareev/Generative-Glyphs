@@ -372,3 +372,15 @@ describe("non-destructive edits", () => {
     expect(saveGallery).toHaveBeenCalledTimes(2);
   });
 });
+it("blocks writes when a different project is observed in another tab", async () => {
+  const app = await mount();
+  act(() => app.setChar("U"));
+  const raw = JSON.stringify({ ...app.snapshot(), char: "V" });
+  localStorage.setItem(SAVE_KEY, raw);
+  act(() => window.dispatchEvent(new StorageEvent("storage", { key: SAVE_KEY, newValue: raw })));
+  act(() => app.persistLocal());
+  expect(app.state.conflict).toBe("tab");
+  expect(parseDocument(localStorage.getItem(SAVE_KEY))?.char).toBe("V");
+  await act(async () => app.resolve(true));
+  expect(app.state.char).toBe("V");
+});

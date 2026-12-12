@@ -1,4 +1,15 @@
 {
- "compilerOptions":{"composite":true,"strict":true,"skipLibCheck":true,"noEmit":true,"types":[],"lib":["ES2023","WebWorker"],"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","tsBuildInfoFile":"node_modules/.tmp/worker.tsbuildinfo"},
- "include":["worker/index.ts","worker/lib.ts","src/glyph-core.ts","src/lab-document.ts"]
+  "compilerOptions": {
+    "composite": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [],
+    "lib": ["ES2023", "WebWorker"],
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "tsBuildInfoFile": "node_modules/.tmp/worker.tsbuildinfo"
+  },
+  "include": ["worker/index.ts", "worker/lib.ts", "src/glyph-core.ts", "src/lab-document.ts"]
 }

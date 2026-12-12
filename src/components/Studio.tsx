@@ -1,3 +1,4 @@
+import { Alphabet } from "./Alphabet";
 import { savedFonts, upload, type FontReference } from "../engine/fonts";
 import { Timeline } from "./Timeline";
 import { Project, Variations } from "./Evolution";
@@ -182,6 +183,10 @@ export function Studio({ app }: { app: App }) {
   const mode = (m: Mode) => app.patch({ mode: m, playing: false });
   useEffect(() => {
     let live = true;
+    const loaded = () => {
+      if (live) resetCache();
+    };
+    document.fonts.addEventListener("loadingdone", loaded);
     const load = async () => {
       if (["Cabinet Grotesk", "General Sans"].includes(s.font) && !document.querySelector("#fontshare")) {
         const link = document.createElement("link");
@@ -203,6 +208,7 @@ export function Studio({ app }: { app: App }) {
     void load();
     return () => {
       live = false;
+      document.fonts.removeEventListener("loadingdone", loaded);
     };
   }, [s.font, s.char]);
   useEffect(() => {
@@ -220,11 +226,11 @@ export function Studio({ app }: { app: App }) {
       }
       if (key === "escape") update({ focus: false, sheet: null });
       if (key === "f") app.patch({ frozen: !s.frozen });
-      if (key === "e" && !missing) open("Export");
+      if (key === "e" && !missing && ui.view === "Lab") open("Export");
       if (key === "t" && !s.sharing) toggle();
       if (key === "p") update({ focus: !ui.focus });
       if (s.sharing) return;
-      if (key === "m") app.commit("mutate");
+      if (key === "m" && ui.view === "Lab") app.commit("mutate");
       if (key === "g" || key === "l") update({ view: key === "g" ? "Gallery" : "Lab", focus: false });
       if (/^[1-5]$/.test(key)) mode(MODE_LIST[+key - 1].m);
     }
@@ -258,7 +264,7 @@ export function Studio({ app }: { app: App }) {
         </div>
         {!s.sharing && (
           <nav>
-            {(["Lab", "Gallery"] as const).map((view) => (
+            {(["Lab", "Gallery", "Alphabet"] as const).map((view) => (
               <button
                 key={view}
                 aria-pressed={ui.view === view}
@@ -291,9 +297,11 @@ export function Studio({ app }: { app: App }) {
               </button>
             </>
           )}
-          <button className={css.primary} disabled={missing} onClick={() => open("Export")}>
-            Export ↗
-          </button>
+          {ui.view !== "Alphabet" && (
+            <button className={css.primary} disabled={missing} onClick={() => open("Export")}>
+              Export ↗
+            </button>
+          )}
         </div>
       </header>
       {missing && (
@@ -304,7 +312,8 @@ export function Studio({ app }: { app: App }) {
       )}
       {s.sharing && (
         <div className={css.banner}>
-          Shared glyph<button onClick={() => app.exitShare(false)}>Return to lab</button>
+          <span>Shared glyph</span>
+          <button onClick={() => app.exitShare(false)}>Return to lab</button>
           <button
             disabled={!!s.conflict || ["loading", "error"].includes(s.cloud)}
             onClick={() => app.exitShare(true)}
@@ -439,6 +448,8 @@ export function Studio({ app }: { app: App }) {
             </>
           )}
         </>
+      ) : ui.view === "Alphabet" ? (
+        <Alphabet app={app} missingFont={missing} />
       ) : (
         <Gallery app={app} back={() => update({ view: "Lab" })} />
       )}
