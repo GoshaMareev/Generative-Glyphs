@@ -1,0 +1,422 @@
+import { useReducer, useRef, useEffect, useState, type ReactNode } from "react";
+import type App from "../App";
+import { MODE_LIST, PRESETS, THEMES, type Mode } from "../glyph-core";
+import { genes } from "../lab-document";
+import { nodeGlyph, render } from "../engine/renderer";
+import { paint } from "../engine/geometry";
+import { Inspector } from "./Inspector";
+import { Canvas, Preview, resetCache } from "./Canvas";
+import { ExportPanel } from "./Export";
+import { Lineage } from "./Lineage";
+import css from "./studio.module.css";
+type Panel = "Export" | "Compare" | "Help" | "Project" | "Variations" | "Timeline" | null;
+type UI = {
+  view: "Lab" | "Gallery" | "Alphabet";
+  panel: Panel;
+  focus: boolean;
+  sheet: "Style" | "Adjust" | "Tree" | null;
+};
+const initial: UI = { view: "Lab", panel: null, focus: false, sheet: null };
+function Dialog({ name, close, children }: { name: string; close: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={name}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+    >
+      <article>
+        <header>
+          <h2>{name}</h2>
+          <button aria-label="Close" onClick={close}>
+            ×
+          </button>
+        </header>
+        {children}
+      </article>
+    </dialog>
+  );
+}
+function Compare({ app }: { app: App }) {
+  const s = app.state;
+  const a = s.nodes.find((n) => n.id === s.activeId)!,
+    b = s.nodes.find((n) => n.id === s.mateId)!;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const els = ref.current!.querySelectorAll("canvas");
+    let id = 0;
+    const tick = () => {
+      [a, b].forEach((node, i) =>
+        paint(els[i].getContext("2d")!, render(nodeGlyph(s, node), app.t), 512, null),
+      );
+      if (!s.frozen) id = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(id);
+  }, [s, a, b, app]);
+  return (
+    <>
+      <div ref={ref} className={css.compare}>
+        {[a, b].map((n) => (
+          <div key={n.id}>
+            <canvas width="512" height="512" />
+            {n.label || n.char} · {n.mode} · {n.font}
+          </div>
+        ))}
+      </div>
+      {genes
+        .filter((k) => a.params[k] !== b.params[k])
+        .map((k) => (
+          <div className={css.row} key={k}>
+            {k}
+            <span>
+              {a.params[k].toFixed(2)} → {b.params[k].toFixed(2)}
+            </span>
+          </div>
+        ))}
+    </>
+  );
+}
+function Gallery({ app, back }: { app: App; back: () => void }) {
+  const [filter, set] = useState("all");
+  const s = app.state;
+  return (
+    <section className={css.gallery}>
+      <header>
+        <h2>Gallery</h2>
+        <select aria-label="Filter" value={filter} onChange={(e) => set(e.target.value)}>
+          <option value="all">All renderers</option>
+          {MODE_LIST.map((m) => (
+            <option key={m.m} value={m.m}>
+              {m.t}
+            </option>
+          ))}
+        </select>
+      </header>
+      <div className={css.cards}>
+        {s.nodes
+          .filter((n) => n.favorite && (filter === "all" || filter === n.mode))
+          .map((n) => (
+            <button
+              key={n.id}
+              onClick={() => {
+                app.selectNode(n.id);
+                back();
+              }}
+            >
+              <Preview glyph={nodeGlyph(s, n)} />★ {n.label || n.kind}
+            </button>
+          ))}
+        {PRESETS.filter((p) => filter === "all" || filter === p.mode).map((p) => (
+          <button
+            key={p.name}
+            onClick={() => {
+              app.loadPreset(p, false);
+              back();
+            }}
+          >
+            <Preview glyph={{ ...s, ...p }} />
+            {p.name} · {p.mode}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+export function Studio({ app }: { app: App }) {
+  const [ui, update] = useReducer((v: UI, patch: Partial<UI>) => ({ ...v, ...patch }), initial);
+  const s = app.state,
+    theme = THEMES[s.theme];
+  const [ratio, setRatio] = useState(0.5);
+  const open = (panel: Panel) => update({ panel });
+  const close = () => {
+    if (!s.exporting) open(null);
+  };
+  const toggle = () => app.patch({ theme: s.theme === "light" ? "dark" : "light" });
+  const mode = (m: Mode) => app.patch({ mode: m, playing: false });
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      if (["Cabinet Grotesk", "General Sans"].includes(s.font) && !document.querySelector("#fontshare")) {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.id = "fontshare";
+        link.href =
+          "https://api.fontshare.com/v2/css?f[]=general-sans@700&f[]=cabinet-grotesk@700&display=swap";
+        await new Promise<void>((resolve) => {
+          link.onload = link.onerror = () => resolve();
+          document.head.appendChild(link);
+        });
+      }
+      await Promise.allSettled([
+        document.fonts.load('700 100px "' + s.font + '"', s.char),
+        document.fonts.load('700 100px "Noto Sans Variable"', "ЖA"),
+      ]);
+      if (live) resetCache();
+    };
+    void load();
+    return () => {
+      live = false;
+    };
+  }, [s.font, s.char]);
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (ui.panel || e.defaultPrevented || e.altKey || e.isComposing) return;
+      const el = e.target as HTMLElement;
+      if (el.matches("textarea,select,input:not([type=range]),[contenteditable=true]")) return;
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (!s.sharing && ["z", "y"].includes(key)) {
+          e.preventDefault();
+          app.step(e.shiftKey || key === "y" ? 1 : -1);
+        }
+        return;
+      }
+      if (key === "escape") update({ focus: false, sheet: null });
+      if (key === "f") app.patch({ frozen: !s.frozen });
+      if (key === "e") open("Export");
+      if (key === "t" && !s.sharing) toggle();
+      if (key === "p") update({ focus: !ui.focus });
+      if (s.sharing) return;
+      if (key === "m") app.commit("mutate");
+      if (key === "g" || key === "l") update({ view: key === "g" ? "Gallery" : "Lab", focus: false });
+      if (/^[1-5]$/.test(key)) mode(MODE_LIST[+key - 1].m);
+    }
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  });
+  const style = Object.fromEntries(Object.entries(theme).map(([k, v]) => ["--" + k, v]));
+  const lab = ui.view === "Lab",
+    focus = ui.focus || s.sharing;
+  const notice = s.notice || (s.storageError ? "Local save failed. Download a project backup." : "");
+  return (
+    <main className={css.studio} style={style} data-focus={focus} data-sheet={ui.sheet || ""}>
+      <header className={css.top}>
+        <div className={css.brand}>
+          <b>&amp;</b>
+          <div>
+            Generative Glyphs<small>Type Lab · Hybrid</small>
+          </div>
+        </div>
+        {!s.sharing && (
+          <nav>
+            {(["Lab", "Gallery"] as const).map((view) => (
+              <button
+                key={view}
+                aria-pressed={ui.view === view}
+                onClick={() => update({ view, focus: false, sheet: null })}
+              >
+                {view}
+              </button>
+            ))}
+          </nav>
+        )}
+        <div className={css.tools}>
+          {lab && (
+            <>
+              <button onClick={() => app.patch({ frozen: !s.frozen })}>
+                {s.frozen ? "▶ Resume" : "Ⅱ Freeze"}
+              </button>
+              {!s.sharing && (
+                <button onClick={() => update({ focus: !ui.focus })}>{focus ? "Exit focus" : "Focus"}</button>
+              )}
+            </>
+          )}
+          {!s.sharing && (
+            <>
+              <button title="Help" onClick={() => open("Help")}>
+                ?
+              </button>
+              <button aria-label="Toggle theme" onClick={toggle}>
+                {s.theme === "dark" ? "☀" : "◐"}
+              </button>
+            </>
+          )}
+          <button className={css.primary} onClick={() => open("Export")}>
+            Export ↗
+          </button>
+        </div>
+      </header>
+      {s.sharing && (
+        <div className={css.banner}>
+          Shared glyph<button onClick={() => app.exitShare(false)}>Return to lab</button>
+          <button
+            disabled={!!s.conflict || ["loading", "error"].includes(s.cloud)}
+            onClick={() => app.exitShare(true)}
+          >
+            Save to my gallery
+          </button>
+        </div>
+      )}
+      {s.conflict && (
+        <div className={css.banner} role="alert">
+          {s.conflict === "cloud"
+            ? "Local and cloud projects differ."
+            : s.conflict === "tab"
+              ? "Another tab changed this project."
+              : "Unreadable local project. Autosave stopped."}
+          {s.conflict !== "invalid" && (
+            <button onClick={() => app.resolve(true)}>
+              {s.conflict === "cloud" ? "Use cloud" : "Load other tab"}
+            </button>
+          )}
+          <button onClick={() => app.resolve(false)}>
+            {s.conflict === "invalid" ? "Replace invalid data" : "Keep this project"}
+          </button>
+        </div>
+      )}
+      {s.cloud === "error" && (
+        <div className={css.banner}>
+          Sync failed<button onClick={() => void app.load()}>Retry sync</button>
+        </div>
+      )}
+      {lab ? (
+        <>
+          <div className={css.workspace}>
+            {!focus && (
+              <aside className={css.modes}>
+                <small>00 · Renderer</small>
+                {MODE_LIST.map((m, i) => (
+                  <button key={m.m} aria-pressed={s.mode === m.m} onClick={() => mode(m.m)}>
+                    <Preview glyph={{ ...s, mode: m.m, char: "G" }} />
+                    <span>
+                      {m.t}
+                      <small>{m.d}</small>
+                    </span>
+                    <small>{i + 1}</small>
+                  </button>
+                ))}
+                <div className={css.account}>
+                  {s.user ? (
+                    <>
+                      <span>
+                        {s.user.login} · {s.cloud}
+                      </span>
+                      <button onClick={() => app.signOut()}>Sign out</button>
+                    </>
+                  ) : s.authConfigured ? (
+                    <a href="/auth/login">Sign in with GitHub ↗</a>
+                  ) : (
+                    <small>Local workspace</small>
+                  )}
+                </div>
+              </aside>
+            )}
+            <Canvas app={app} />
+            {!focus && <Inspector app={app} />}
+          </div>
+          {!focus && (
+            <>
+              <section className={css.actions}>
+                <button className={css.mutate} onClick={() => app.commit("mutate")}>
+                  ✳ Mutate
+                </button>
+                <select
+                  aria-label="Mutation"
+                  value={s.mut}
+                  onChange={(e) => app.patch({ mut: e.target.value })}
+                >
+                  {["random", "soften", "sharpen", "grow", "erode", "distort", "pulse"].map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+                <button onClick={() => app.commit("fork")}>⑂ Fork</button>
+                <button
+                  title="Select a mate using ◇"
+                  disabled={!s.activeId || !s.mateId}
+                  onClick={() => app.commit("breed", ratio)}
+                >
+                  ◇ Breed
+                </button>
+                {s.mateId && (
+                  <label>
+                    Mix{" "}
+                    <input
+                      type="range"
+                      aria-label="Mate weight"
+                      min="0"
+                      max="1"
+                      step=".01"
+                      value={ratio}
+                      onChange={(e) => setRatio(+e.target.value)}
+                    />
+                    {Math.round(ratio * 100)}%
+                  </label>
+                )}
+                <button title="Undo" aria-label="Undo" onClick={() => app.undo()}>
+                  ↶
+                </button>
+                <button
+                  title="Redo"
+                  aria-label="Redo"
+                  disabled={!app.history.canRedo}
+                  onClick={() => app.redo()}
+                >
+                  ↷
+                </button>
+              </section>
+              <Lineage app={app} compare={() => open("Compare")} />
+              <div className={css.mobile}>
+                {(["Style", "Adjust", "Tree"] as const).map((sheet) => (
+                  <button
+                    key={sheet}
+                    aria-pressed={ui.sheet === sheet}
+                    onClick={() => update({ sheet: ui.sheet === sheet ? null : sheet })}
+                  >
+                    {sheet}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+        <Gallery app={app} back={() => update({ view: "Lab" })} />
+      )}
+      {ui.panel && (
+        <Dialog name={ui.panel} close={close}>
+          {ui.panel === "Export" && <ExportPanel app={app} />}
+          {ui.panel === "Compare" && <Compare app={app} />}
+          {ui.panel === "Help" && (
+            <>
+              <h3>Start with a letter</h3>
+              <p>
+                Choose a renderer and adjust the sliders. Double-click to reset a parameter. Lock a value to
+                keep it during mutation and breeding.
+              </p>
+              <p>
+                Fork saves a snapshot. Select ◇ on another node to compare or breed. Drag a node to change its
+                parent. Double-click to rename.
+              </p>
+              <p>
+                1–5 Renderers · M Mutate · F Freeze · P Focus · E Export · T Theme · G Gallery · L Lab ·
+                Ctrl/⌘ Z Undo · Shift Ctrl/⌘ Z Redo
+              </p>
+            </>
+          )}
+          {notice && <p role="status">{notice}</p>}
+        </Dialog>
+      )}
+      {notice && !ui.panel && (
+        <button
+          className={css.toast}
+          role="status"
+          onClick={() => app.patch({ notice: "", storageError: false })}
+        >
+          {notice} ×
+        </button>
+      )}
+    </main>
+  );
+}

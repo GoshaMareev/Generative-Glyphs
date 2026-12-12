@@ -2,6 +2,8 @@ import React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import * as renderer from "./engine/renderer";
+vi.mock("./components/Studio", () => ({ Studio: () => null }));
 import { initialNodes, P } from "./glyph-core";
 import { normalizeDocument, parseDocument, SAVE_KEY } from "./lab-document";
 import { fetchGallery, fetchMe, saveGallery } from "./auth";
@@ -30,9 +32,6 @@ beforeEach(() => {
   vi.mocked(fetchGallery).mockResolvedValue({ ok: true, gallery: null });
   vi.mocked(saveGallery).mockClear();
   vi.mocked(saveGallery).mockResolvedValue(true);
-  for (const method of ["startLoop", "paintGallery", "paintExport", "paintTree", "paintCompare"] as const) {
-    vi.spyOn(App.prototype, method).mockImplementation(() => {});
-  }
 });
 
 afterEach(() => {
@@ -139,9 +138,12 @@ describe("state and history", () => {
 
   it("reports failed local storage and retries without claiming a successful write", async () => {
     const app = await mount();
-    const set = vi.spyOn(localStorage, "setItem").mockImplementationOnce(() => {
-      throw new Error("quota");
-    });
+    const set = vi
+      .spyOn(localStorage, "setItem")
+      .mockClear()
+      .mockImplementationOnce(() => {
+        throw new Error("quota");
+      });
     act(() => app.persistLocal());
     expect(app.state.storageError).toBe(true);
     expect(app._lastSaved).toBe("");
@@ -316,17 +318,57 @@ describe("still export contract", () => {
 
   it("restores the interactive renderer even if painting an export throws", async () => {
     const app = await mount();
-    const mask = { data: new Uint8ClampedArray(), w: 1, h: 1 };
-    app.mask = mask;
+    const before = app.snapshot();
     app.mouse.active = true;
-    vi.spyOn(app, "maskFor").mockReturnValue(mask);
-    vi.spyOn(app, "paintMode").mockImplementation(() => {
-      throw new Error("draw failed");
+    vi.spyOn(renderer, "render").mockImplementation(() => {
+      throw Error("draw failed");
     });
     const ctx = { clearRect: vi.fn(), globalAlpha: 0.5 } as unknown as CanvasRenderingContext2D;
     expect(() => app.renderFrame(ctx, 512, "dots", P(), "&", "light", 0, null)).toThrow();
     expect(app.mouse.active).toBe(true);
-    expect(app.mask).toBe(mask);
+    expect(app.snapshot()).toEqual(before);
     expect(ctx.globalAlpha).toBe(1);
+  });
+});
+describe("non-destructive edits", () => {
+  it("keeps an unrelated unsaved edit when deleting and undoing a branch", async () => {
+    const app = await mount();
+    act(() => app.patch({ params: P({ scale: 1 }) }));
+    act(() => app.deleteNode("n3"));
+    expect(app.state.params.scale).toBe(1);
+    act(() => app.undo());
+    expect(app.state.params.scale).toBe(1);
+    expect(app.state.nodes).toHaveLength(6);
+  });
+  it("does not save on share, hide or unmount and imports into the cloud graph only on request", async () => {
+    const cloud = normalizeDocument({
+      nodes: [...initialNodes(), { ...initialNodes()[0], id: "remote" }],
+      char: "Y",
+    })!;
+    window.history.replaceState(null, "", "/#g=" + encodeURIComponent(JSON.stringify({ c: "Q", p: P() })));
+    vi.mocked(fetchMe).mockResolvedValue({ configured: true, user: { login: "me", name: null, avatar: "" } });
+    vi.mocked(fetchGallery).mockResolvedValue({ ok: true, gallery: cloud });
+    const app = await mount();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(localStorage.getItem(SAVE_KEY)).toBeNull();
+    expect(saveGallery).not.toHaveBeenCalled();
+    await act(async () => app.exitShare(true));
+    expect(app.state.char).toBe("Y");
+    expect(app.state.nodes).toHaveLength(8);
+    expect(app.state.nodes.at(-1)).toMatchObject({ char: "Q", parent: null });
+    expect(saveGallery).toHaveBeenCalledTimes(1);
+  });
+  it("retries identical snapshots after a failed write", async () => {
+    const app = await mount();
+    act(() => app.patch({ user: { login: "me", name: null, avatar: "" } }));
+    app._cloudLoaded = true;
+    vi.mocked(saveGallery).mockResolvedValueOnce(false);
+    await act(async () => app.pushCloud());
+    expect(app.state.cloud).toBe("error");
+    await act(async () => app.pushCloud());
+    expect(saveGallery).toHaveBeenCalledTimes(2);
   });
 });

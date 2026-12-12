@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import App from "./App";
+import { lzw } from "./export/gif";
 
 // Independent decoder: its dictionary consists of decoded pixel strings,
 // unlike the encoder's prefix-code lookup table. Read GIF codes LSB first.
@@ -42,18 +42,16 @@ function decodeLzw(bytes: number[], minCode: number): number[] {
 
 describe("GIF LZW interoperability", () => {
   it("round-trips repeated runs and the special next-code case", () => {
-    const app = new App({});
     const pixels = new Uint8Array(1000).fill(7);
-    expect(decodeLzw(app.lzw(5, pixels), 5)).toEqual(Array.from(pixels));
+    expect(decodeLzw(lzw(5, pixels), 5)).toEqual(Array.from(pixels));
   });
 
   it("crosses code-width boundaries and clears a full dictionary", () => {
-    const app = new App({});
     let seed = 12345;
     const pixels = Uint8Array.from({ length: 30000 }, () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return (seed >>> 16) & 31;
     });
-    expect(decodeLzw(app.lzw(5, pixels), 5)).toEqual(Array.from(pixels));
+    expect(decodeLzw(lzw(5, pixels), 5)).toEqual(Array.from(pixels));
   });
 });

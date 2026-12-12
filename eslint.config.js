@@ -11,13 +11,4 @@ export default ts.config(
     },
   },
   { files: ["scripts/*.mjs"], languageOptions: { globals: { process: "readonly" } } },
-  {
-    files: ["src/App.tsx"],
-    rules: {
-      "@typescript-eslint/no-explicit-any": "warn",
-      "@typescript-eslint/no-empty-object-type": "warn",
-      "@typescript-eslint/no-unused-expressions": "warn",
-      "@typescript-eslint/no-unused-vars": "warn",
-    },
-  },
 );
