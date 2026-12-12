@@ -1,3 +1,4 @@
+import { Project, Variations } from "./Evolution";
 import { useReducer, useRef, useEffect, useState, type ReactNode } from "react";
 import type App from "../App";
 import { MODE_LIST, PRESETS, THEMES, type Mode } from "../glyph-core";
@@ -235,6 +236,7 @@ export function Studio({ app }: { app: App }) {
           )}
           {!s.sharing && (
             <>
+              <button onClick={() => open("Project")}>Project</button>
               <button title="Help" onClick={() => open("Help")}>
                 ?
               </button>
@@ -331,6 +333,7 @@ export function Studio({ app }: { app: App }) {
                     <option key={m}>{m}</option>
                   ))}
                 </select>
+                <button onClick={() => open("Variations")}>Variations</button>
                 <button onClick={() => app.commit("fork")}>⑂ Fork</button>
                 <button
                   title="Select a mate using ◇"
@@ -386,6 +389,8 @@ export function Studio({ app }: { app: App }) {
       )}
       {ui.panel && (
         <Dialog name={ui.panel} close={close}>
+          {ui.panel === "Variations" && <Variations app={app} close={close} />}
+          {ui.panel === "Project" && <Project app={app} close={close} />}
           {ui.panel === "Export" && <ExportPanel app={app} />}
           {ui.panel === "Compare" && <Compare app={app} />}
           {ui.panel === "Help" && (
