@@ -73,3 +73,79 @@ test("frozen output scales geometry, with pure SVG as reference", async ({ page 
   expect(svg).toContain("<circle");
   expect(svg).not.toContain("<image");
 });
+test("two variations, gene lock, breeding and timeline", async ({ page }) => {
+  await page.getByTitle("Lock Scale").click();
+  await page.getByText("Variations", { exact: true }).click();
+  for (const i of [1, 2]) await page.getByRole("button", { name: "Variant " + i, exact: true }).click();
+  await page.getByText("Save selected (2)").click();
+  await expect(page.locator("[data-gg-node]")).toHaveCount(8);
+  await page.getByText("◇ Breed").click();
+  await expect(page.locator("[data-gg-node]")).toHaveCount(9);
+  await expect(page.getByRole("slider", { name: "Scale" })).toHaveValue("0.42");
+  await page.getByText("Timeline", { exact: true }).click();
+  const d = page.getByRole("dialog");
+  await d.getByText("n1 · root").click();
+  await d.getByText("n9 · breed").click();
+  await d.getByText("Play timeline").click();
+  await expect(page.getByText("Stop timeline")).toBeVisible();
+});
+test("local font and JSON stay portable without font bytes", async ({ page }) => {
+  await page
+    .getByLabel("Upload typeface")
+    .setInputFiles("node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2");
+  const font = page.getByRole("combobox", { name: "Typeface" });
+  await expect(font).toHaveValue(/^local-/);
+  await page.waitForFunction(() => localStorage.getItem("generative-glyphs.hybrid.v1")?.includes("local-"));
+  await page.reload();
+  await expect(font).toHaveValue(/^local-/);
+  await expect(font.locator("option:checked")).toContainText("woff2");
+  await page.getByText("Project", { exact: true }).click();
+  const dl = page.waitForEvent("download");
+  await page.getByText("Download JSON").click();
+  const json = await readFile(await (await dl).path(), "utf8");
+  expect(JSON.parse(json).font).toEqual(await font.inputValue());
+  expect(json).not.toContain("woff2");
+});
+test("animation worker exports a decodable GIF", async ({ page }) => {
+  await page.keyboard.press("e");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("GIF", { exact: true }).click();
+  await dialog.getByRole("combobox").selectOption("1");
+  const dl = page.waitForEvent("download", { timeout: 12000 });
+  await dialog.getByText("Export GIF", { exact: true }).click();
+  const gif = await readFile(await (await dl).path());
+  expect(gif.subarray(0, 6).toString()).toBe("GIF89a");
+  expect(
+    await page.evaluate(
+      async (url) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return image.width;
+      },
+      "data:image/gif;base64," + gif.toString("base64"),
+    ),
+  ).toBe(360);
+});
+test("exported embed draws without the lab or a font request", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "clipboard test requires clipboard permissions");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.keyboard.press("e");
+  await page.getByText("Copy animated embed").click();
+  await expect(page.getByText("Embed copied")).toBeVisible();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  const target = await context.newPage();
+  await target.setContent(text + text);
+  await expect(target.locator("canvas")).toHaveCount(2);
+  await target.waitForFunction(
+    () =>
+      Array.from(document.querySelectorAll("canvas")).every((el) =>
+        el
+          .getContext("2d")!
+          .getImageData(0, 0, 1024, 1024)
+          .data.some((n) => n > 0),
+      ),
+    null,
+    { timeout: 3000 },
+  );
+});

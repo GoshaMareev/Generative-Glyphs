@@ -1,3 +1,5 @@
+import { savedFonts, upload, type FontReference } from "../engine/fonts";
+import { Timeline } from "./Timeline";
 import { Project, Variations } from "./Evolution";
 import { useReducer, useRef, useEffect, useState, type ReactNode } from "react";
 import type App from "../App";
@@ -139,6 +141,38 @@ export function Studio({ app }: { app: App }) {
   const [ui, update] = useReducer((v: UI, patch: Partial<UI>) => ({ ...v, ...patch }), initial);
   const s = app.state,
     theme = THEMES[s.theme];
+  const [fonts, setFonts] = useState<FontReference[]>([]);
+  const [ready, setReady] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let live = true;
+    void savedFonts()
+      .then((list) => {
+        if (live) {
+          setFonts(list);
+          resetCache();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (live) setReady(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const missing = ready && s.font.startsWith("local-") && !fonts.some((f) => f.id === s.font);
+  async function addFont(f: File) {
+    try {
+      const font = await upload(f);
+      setFonts((prev) => [...prev.filter((x) => x.id !== font.id), font]);
+      resetCache();
+      if (!s.sharing) app.patch({ font: font.id, playing: false });
+      else if (s.font !== font.id) app.patch({ notice: "This file does not match the shared font." });
+    } catch (e) {
+      app.patch({ notice: e instanceof Error ? e.message : "Unable to load font." });
+    }
+  }
   const [ratio, setRatio] = useState(0.5);
   const open = (panel: Panel) => update({ panel });
   const close = () => {
@@ -186,7 +220,7 @@ export function Studio({ app }: { app: App }) {
       }
       if (key === "escape") update({ focus: false, sheet: null });
       if (key === "f") app.patch({ frozen: !s.frozen });
-      if (key === "e") open("Export");
+      if (key === "e" && !missing) open("Export");
       if (key === "t" && !s.sharing) toggle();
       if (key === "p") update({ focus: !ui.focus });
       if (s.sharing) return;
@@ -203,6 +237,18 @@ export function Studio({ app }: { app: App }) {
   const notice = s.notice || (s.storageError ? "Local save failed. Download a project backup." : "");
   return (
     <main className={css.studio} style={style} data-focus={focus} data-sheet={ui.sheet || ""}>
+      <input
+        ref={file}
+        type="file"
+        hidden
+        accept=".otf,.ttf,.woff,.woff2"
+        aria-label="Upload typeface"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void addFont(f);
+          e.target.value = "";
+        }}
+      />
       <header className={css.top}>
         <div className={css.brand}>
           <b>&amp;</b>
@@ -245,11 +291,17 @@ export function Studio({ app }: { app: App }) {
               </button>
             </>
           )}
-          <button className={css.primary} onClick={() => open("Export")}>
+          <button className={css.primary} disabled={missing} onClick={() => open("Export")}>
             Export ↗
           </button>
         </div>
       </header>
+      {missing && (
+        <div className={css.banner}>
+          This typeface is missing. Preview uses a fallback.
+          <button onClick={() => file.current?.click()}>Reconnect font</button>
+        </div>
+      )}
       {s.sharing && (
         <div className={css.banner}>
           Shared glyph<button onClick={() => app.exitShare(false)}>Return to lab</button>
@@ -316,7 +368,7 @@ export function Studio({ app }: { app: App }) {
               </aside>
             )}
             <Canvas app={app} />
-            {!focus && <Inspector app={app} />}
+            {!focus && <Inspector app={app} fonts={fonts} upload={() => file.current?.click()} />}
           </div>
           {!focus && (
             <>
@@ -357,6 +409,9 @@ export function Studio({ app }: { app: App }) {
                     {Math.round(ratio * 100)}%
                   </label>
                 )}
+                <button onClick={() => (s.playing ? app.patch({ playing: false }) : open("Timeline"))}>
+                  {s.playing ? "Stop timeline" : "Timeline"}
+                </button>
                 <button title="Undo" aria-label="Undo" onClick={() => app.undo()}>
                   ↶
                 </button>
@@ -389,6 +444,7 @@ export function Studio({ app }: { app: App }) {
       )}
       {ui.panel && (
         <Dialog name={ui.panel} close={close}>
+          {ui.panel === "Timeline" && <Timeline app={app} close={close} />}
           {ui.panel === "Variations" && <Variations app={app} close={close} />}
           {ui.panel === "Project" && <Project app={app} close={close} />}
           {ui.panel === "Export" && <ExportPanel app={app} />}

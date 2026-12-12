@@ -63,7 +63,15 @@ export function Range({ app, k }: { app: App; k: ParamKey }) {
     </div>
   );
 }
-export function Inspector({ app }: { app: App }) {
+export function Inspector({
+  app,
+  fonts,
+  upload,
+}: {
+  app: App;
+  fonts: import("../engine/fonts").FontReference[];
+  upload: () => void;
+}) {
   const s = app.state,
     theme = THEMES[s.theme];
   return (
@@ -83,9 +91,20 @@ export function Inspector({ app }: { app: App }) {
             {FONTS.map((f) => (
               <option key={f}>{f}</option>
             ))}
+            {fonts.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+            {s.font.startsWith("local-") && !fonts.some((f) => f.id === s.font) && (
+              <option value={s.font}>Missing font</option>
+            )}
           </select>
         </label>
       </div>
+      <button className={css.upload} onClick={upload}>
+        + Upload typeface
+      </button>
       {groups.map(([name, keys], i) => (
         <details key={name} open={i < 2}>
           <summary>

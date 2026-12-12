@@ -625,3 +625,9 @@
     padding-inline: 5px;
   }
 }
+.upload {
+  font-size: 12px;
+  margin: -10px 10px 8px;
+  display: block;
+  color: var(--sub);
+}
