@@ -5,11 +5,23 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": [],
-    "lib": ["ES2023", "WebWorker"],
+    "lib": [
+      "ES2023",
+      "WebWorker"
+    ],
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "tsBuildInfoFile": "node_modules/.tmp/worker.tsbuildinfo"
   },
-  "include": ["worker/index.ts", "worker/lib.ts", "src/glyph-core.ts", "src/lab-document.ts"]
+  "include": [
+    "worker/index.ts",
+    "worker/lib.ts",
+    "src/glyph-core.ts",
+    "src/lab-document.ts",
+    "worker/oauth.ts",
+    "worker/projects.ts",
+    "worker/admin.ts",
+    "src/admin-data.ts"
+  ]
 }

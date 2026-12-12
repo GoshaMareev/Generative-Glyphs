@@ -1,11 +1,11 @@
 import React from "react";
-import { fetchGallery, fetchMe, logout, type GGUser } from "./auth";
+import type { Format } from "./admin-data";
+import { fetchGallery, metric, request, type GGUser } from "./auth";
 import { descendants, THEMES, type Mode, type Params, type Preset } from "./glyph-core";
 import {
   MAX_NODES,
   MAX_DOCUMENT_LENGTH,
   parseDocument,
-  SAVE_KEY,
   normalizeDocument,
   type LabDocument,
 } from "./lab-document";
@@ -18,6 +18,7 @@ import { paint } from "./engine/geometry";
 import { downloadBlob } from "./export/raster";
 import { exportFilename, EXPORT_SIZES } from "./export-settings";
 import { paths, svg } from "./export/svg";
+import { keyFor, type Workspace } from "./state/library";
 import { Studio } from "./components/Studio";
 import { recordVideo } from "./export/video";
 import { animate } from "./export/animate";
@@ -27,7 +28,7 @@ export interface State extends LabDocument {
   storageError: boolean;
   notice: string;
   user: GGUser | null;
-  authConfigured: boolean;
+  projectName: string;
   cloud: "" | "saving" | "saved" | "error" | "loading" | "conflict";
   conflict: "tab" | "cloud" | "invalid" | null;
   exportFormat: string;
@@ -37,19 +38,28 @@ export interface State extends LabDocument {
   progress: number;
   playing: boolean;
 }
-export default class App extends React.Component<object, State> {
+export default class App extends React.Component<
+  { workspace?: Workspace; switchProject?: (id: string, name: string, user: GGUser | null) => void },
+  State
+> {
   readonly themes = THEMES;
   readonly history = new History();
-  private initial = start();
+  readonly project = this.props.workspace?.project || "default";
+  readonly target = { account: this.props.workspace?.user?.id || "", project: this.project };
+  private storageKey = keyFor(this.project, this.target.account);
+  private initial = start(this.storageKey);
   private base = this.initial.initial;
   private baseline = this.initial.raw;
-  private queue = new CloudQueue();
+  private queue = new CloudQueue(this.target);
   private revisionConflict: LabDocument | null = null;
   private saveTimer?: ReturnType<typeof setTimeout>;
   private histTimer?: ReturnType<typeof setTimeout>;
   private attempt = 0;
   _mounted = false;
-  _lastSaved = "";
+  _lastSaved =
+    this.target.account && this.initial.raw && !this.initial.invalid
+      ? serialized(this.base)
+      : this.initial.raw || "";
   _cloudLoaded = false;
   get _cloudQueue() {
     return this.queue.pending;
@@ -63,11 +73,11 @@ export default class App extends React.Component<object, State> {
     activeId: this.initial.share ? null : this.base.activeId,
     sharing: !!this.initial.share,
     frozen: !!this.initial.share || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-    user: null,
-    authConfigured: false,
+    user: this.props.workspace?.user || null,
+    projectName: this.props.workspace?.name || "Untitled",
     cloud: "",
     storageError: false,
-    notice: "",
+    notice: this.props.workspace?.notice || "",
     conflict: this.initial.invalid ? "invalid" : null,
     exportFormat: "png",
     exportRes: "1k",
@@ -85,6 +95,7 @@ export default class App extends React.Component<object, State> {
     this._mounted = true;
     this.history.reset(this.snapshot());
     window.addEventListener("pagehide", this.persistLocal);
+    window.addEventListener("gg-session-changed", this.sessionChanged);
     window.addEventListener("storage", this.onStorage);
     document.addEventListener("visibilitychange", this.hide);
     if (location.search.includes("auth=")) history.replaceState(null, "", location.pathname + location.hash);
@@ -98,6 +109,7 @@ export default class App extends React.Component<object, State> {
     clearTimeout(this.histTimer);
     this._cancelRecording?.();
     window.removeEventListener("pagehide", this.persistLocal);
+    window.removeEventListener("gg-session-changed", this.sessionChanged);
     window.removeEventListener("storage", this.onStorage);
     document.removeEventListener("visibilitychange", this.hide);
   }
@@ -118,11 +130,16 @@ export default class App extends React.Component<object, State> {
       this.pushCloud();
     }, 300);
   }
+  sessionChanged = () => {
+    if (!this.state.user) return;
+    this.persistLocal();
+    location.reload();
+  };
   hide = () => {
     if (document.visibilityState === "hidden") this.persistLocal();
   };
   onStorage = (event: StorageEvent) => {
-    if (event.key === SAVE_KEY && event.newValue !== this.baseline && !this.state.sharing) {
+    if (event.key === this.storageKey && event.newValue !== this.baseline && !this.state.sharing) {
       this.queue.reset(null);
       this._cloudLoaded = false;
       this.patch({ conflict: "tab" });
@@ -131,33 +148,39 @@ export default class App extends React.Component<object, State> {
   persistLocal = () => {
     if (this.state.sharing || this.state.conflict) return;
     const raw = serialized(this.state);
+    if (this.state.user && !this._cloudLoaded && !this.baseline && raw === serialized(this.initial.initial))
+      return;
     if (raw === this._lastSaved) return;
     try {
-      if (readLocal() !== this.baseline) {
+      if (readLocal(this.storageKey) !== this.baseline) {
         if (this._mounted) this.patch({ conflict: "tab" });
         return;
       }
       if (raw.length > MAX_DOCUMENT_LENGTH) throw Error();
-      localStorage.setItem(SAVE_KEY, raw);
-      this.baseline = this._lastSaved = raw;
+      const stored =
+        this.state.user && this.queue.revision
+          ? JSON.stringify({ ...this.snapshot(), baseRevision: this.queue.revision })
+          : raw;
+      if (stored.length > MAX_DOCUMENT_LENGTH) throw Error();
+      localStorage.setItem(this.storageKey, stored);
+      this.baseline = stored;
+      this._lastSaved = raw;
+      if (!this.state.user) localStorage.setItem("gg.updated." + this.project, String(Date.now()));
       if (this.state.storageError && this._mounted) this.patch({ storageError: false });
     } catch {
       if (this._mounted) this.patch({ storageError: true });
     }
   };
   async load() {
+    if (!this.state.user) return;
     const id = ++this.attempt,
       origin = serialized(this.state);
     this._cloudLoaded = false;
     this.patch({ cloud: "loading" });
-    const me = await fetchMe();
-    if (!this._mounted || id !== this.attempt) return;
-    this.patch({ authConfigured: me.configured, user: me.user, cloud: me.user ? "loading" : "" });
-    if (!me.user) return;
-    const result = await fetchGallery();
+    const result = await fetchGallery(this.target);
     if (!this._mounted || id !== this.attempt) return;
     const remote = result.ok ? normalizeDocument(result.gallery) : null;
-    if (!result.ok || (result.gallery !== null && !remote)) {
+    if (!result.ok || !remote) {
       this.patch({ cloud: "error" });
       return;
     }
@@ -168,7 +191,19 @@ export default class App extends React.Component<object, State> {
       this.patch({ cloud: "" });
       return;
     }
-    if (remote && serialized(remote) !== serialized(local)) {
+    if (serialized(remote) !== serialized(local)) {
+      // Resume an interrupted save only if the cloud is still at its base revision.
+      if (
+        !this.state.sharing &&
+        !this.state.conflict &&
+        this.baseline &&
+        result.revision &&
+        JSON.parse(this.baseline).baseRevision === result.revision &&
+        readLocal(this.storageKey) === this.baseline
+      ) {
+        this.pushCloud();
+        return;
+      }
       if (
         this.baseline ||
         origin !== serialized(this.state) ||
@@ -179,11 +214,32 @@ export default class App extends React.Component<object, State> {
         this.patch({ cloud: "conflict", conflict: this.state.conflict || "cloud" });
         return;
       }
+      this._lastSaved = serialized(remote);
       if (this.state.sharing) {
         this.base = remote;
         this.patch({ cloud: "saved" });
       } else this.replace(remote);
-    } else this.patch({ cloud: remote ? "saved" : "" }, () => this.pushCloud());
+    } else {
+      this.acknowledge();
+      this.patch({ cloud: "saved" });
+    }
+  }
+  private acknowledge() {
+    // Keep only unacknowledged changes locally. Never show a cached cloud
+    // document as the guest project after logout.
+    this._lastSaved = this.queue.saved;
+    if (
+      this.baseline &&
+      readLocal(this.storageKey) === this.baseline &&
+      (this._lastSaved === serialized(this.state) || this.state.conflict === "cloud" || this.state.sharing)
+    ) {
+      try {
+        localStorage.removeItem(this.storageKey);
+        this.baseline = null;
+      } catch {
+        /* conflict check on reload */
+      }
+    }
   }
   replace(doc: LabDocument) {
     this.history.reset(doc);
@@ -196,24 +252,28 @@ export default class App extends React.Component<object, State> {
       !this.state.user ||
       this.state.sharing ||
       this.state.conflict ||
-      this.baseline !== readLocal()
+      this.baseline !== readLocal(this.storageKey)
     )
       return;
-    const login = this.state.user.login;
+    const account = this.state.user.id;
     this.queue.send(
       this.snapshot(),
-      () => this._mounted && this.state.user?.login === login && !this.state.conflict,
+      () => this._mounted && this.state.user?.id === account && !this.state.conflict,
       (status) => {
         if (status === "conflict") {
           this._cloudLoaded = false;
           void this.load();
-        } else this.patch({ cloud: status });
+        } else {
+          if (status === "saved") this.acknowledge();
+          this.patch({ cloud: status });
+        }
       },
     );
   }
   resolve(useIncoming: boolean) {
     const conflict = this.state.conflict;
     if (conflict === "cloud") {
+      if (useIncoming) this.acknowledge();
       if (this.state.sharing) {
         if (useIncoming && this.revisionConflict) this.base = this.revisionConflict;
         this.patch({ conflict: null, cloud: "" });
@@ -226,7 +286,7 @@ export default class App extends React.Component<object, State> {
           this.pushCloud();
         });
     } else {
-      this.baseline = readLocal();
+      this.baseline = readLocal(this.storageKey);
       this._lastSaved = "";
       this._cloudLoaded = false;
       const disk = parseDocument(this.baseline);
@@ -235,6 +295,10 @@ export default class App extends React.Component<object, State> {
           new Blob([this.baseline], { type: "application/octet-stream" }),
           "glyphs-unreadable-backup.txt",
         );
+      }
+      if (useIncoming && !disk && this.state.user && conflict === "tab") {
+        this.patch({ conflict: null }, () => location.reload());
+        return;
       }
       if (useIncoming && disk) {
         this.base = disk;
@@ -247,17 +311,24 @@ export default class App extends React.Component<object, State> {
         });
     }
   }
-  signOut() {
-    void logout().then(() => {
-      this.attempt++;
-      this.queue.reset(null);
-      this._cloudLoaded = false;
-      this.patch({
-        user: null,
-        cloud: "",
-        conflict: this.state.conflict === "cloud" ? null : this.state.conflict,
-      });
-    });
+  async flush() {
+    if (this.state.sharing || this.state.conflict || this.state.cloud === "loading")
+      throw Error("Resolve the current project first.");
+    clearTimeout(this.saveTimer);
+    this.persistLocal();
+    const current = serialized(this.state);
+    if (this.state.user) {
+      this.pushCloud();
+      await this.queue.pending;
+      if (!this._cloudLoaded || this.queue.saved !== current)
+        throw Error("Sync failed. Retry before leaving this project.");
+    } else if (readLocal(this.storageKey) !== current)
+      throw Error("Storage unavailable. Download a JSON backup.");
+  }
+  async signOut() {
+    await this.flush();
+    await request(this.target.account, "/auth/logout", "POST");
+    location.replace(location.pathname);
   }
   exitShare(save: boolean) {
     if (save && (this.state.cloud === "loading" || this.state.conflict || this.state.cloud === "error"))
@@ -369,6 +440,17 @@ export default class App extends React.Component<object, State> {
       });
   }
   downloadBlob = downloadBlob;
+  exportEvent(format: Format | "error") {
+    if (this.state.user)
+      metric(
+        this.state.user.id,
+        format === "error" ? { kind: "error", detail: "export" } : { kind: "export", format },
+      );
+  }
+  exportFile(blob: Blob, name: string, format: Format) {
+    this.downloadBlob(blob, name);
+    this.exportEvent(format);
+  }
   renderFrame(
     ctx: CanvasRenderingContext2D,
     size: number,
@@ -408,9 +490,10 @@ export default class App extends React.Component<object, State> {
     const name = exportFilename(String(s.seed), format, resolution);
     try {
       if (format === "svg")
-        return this.downloadBlob(
+        return this.exportFile(
           new Blob([svg(paths(render(doc, this.t)), bg)], { type: "image/svg+xml" }),
           name,
+          "svg",
         );
       const off = document.createElement("canvas");
       off.width = off.height = size;
@@ -420,16 +503,20 @@ export default class App extends React.Component<object, State> {
         (blob) => {
           if (!this._mounted) return;
           this.patch({ exporting: false, notice: blob ? "" : "Export failed" });
-          if (blob) this.downloadBlob(blob, name);
+          if (blob) this.exportFile(blob, name, format === "jpg" ? "jpg" : "png");
+          else this.exportEvent("error");
         },
         format === "jpg" ? "image/jpeg" : "image/png",
         0.92,
       );
     } catch {
+      this.exportEvent("error");
       this.patch({ exporting: false, notice: "Unable to export image." });
     }
   }
   render() {
+    if (this.state.user && this.state.cloud === "loading" && !this.state.sharing && !this.baseline)
+      return <div className="launch">Opening project…</div>;
     return <Studio app={this} />;
   }
 }

@@ -46,6 +46,7 @@ export function recordVideo(app: App) {
     if (e.data.size) chunks.push(e.data);
   };
   rec.onerror = () => {
+    if (!cancelled) app.exportEvent("error");
     cancelled = true;
     cleanup();
     if (rec.state !== "inactive") rec.stop();
@@ -56,10 +57,11 @@ export function recordVideo(app: App) {
     if (!app._mounted || cancelled) return;
     app.patch({ exporting: false });
     if (!chunks.length) {
+      app.exportEvent("error");
       app.patch({ notice: "Video recording produced no frames. Try GIF instead." });
       return;
     }
-    app.downloadBlob(new Blob(chunks, { type: actualMime }), exportFilename(String(doc.seed), ext, ""));
+    app.exportFile(new Blob(chunks, { type: actualMime }), exportFilename(String(doc.seed), ext, ""), ext);
     if (ext === "mp4")
       app.patch({ notice: "This browser recorded MP4. Your download uses the .mp4 extension." });
   };

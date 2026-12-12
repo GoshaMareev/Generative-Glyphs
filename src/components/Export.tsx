@@ -15,6 +15,7 @@ export function ExportPanel({ app }: { app: App }) {
         ? shareUrl({ ...app.snapshot(), params: app.frame().params }, app.t)
         : embed(app.frame(), app.t, s.exportBg ? THEMES[s.theme].bg : null);
       await navigator.clipboard.writeText(text);
+      if (!link) app.exportEvent("embed");
       app.patch({ notice: link ? "Share link copied" : "Embed copied" });
     } catch {
       app.patch({ notice: "Clipboard unavailable. Allow clipboard access and retry." });
