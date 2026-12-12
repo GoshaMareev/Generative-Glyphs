@@ -21,7 +21,13 @@ AND NOT EXISTS (SELECT 1 FROM accounts WHERE role='admin')
 RETURNING id, role;
 ```
 
-Refresh the signed-in editor to see Admin Panel. Check the protected /admin route and API as a guest and test moderation on disposable local accounts. The panel cannot grant roles. To transfer ownership, provision and verify the new administrator through D1 before demoting the original account. Keep 1.2 role checks in place when rolling forward.
+Refresh the signed-in editor to see Admin Panel. Check the protected /admin route and API as a guest and test moderation on disposable local accounts. Administrators can grant or remove community moderation in Users. Administrator access is managed through D1. To transfer ownership, provision and verify the new administrator through D1 before demoting the original account. Keep 1.2 role checks in place when rolling forward.
+
+## Library and community migrations
+
+Apply 0003_library.sql and 0004_community.sql before deploying 1.5. Create a private R2 bucket with `npx wrangler r2 bucket create generative-glyphs-fonts` once and verify the FONTS binding. Keep public bucket access disabled. Local development uses a separate simulated bucket. Test font sync only with a file you have permission to store. Monitor object and database usage in System and actual charges in the Cloudflare dashboard.
+
+Before migration, record the current D1 Time Travel bookmark with `npx wrangler d1 time-travel info DB`. Both migrations are additive. Avoid reverting to an older Worker that ignores trash, moderation or private font deletion. Restore a database only after considering newer writes and separately stored R2 objects.
 
 ## One publishing path
 

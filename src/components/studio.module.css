@@ -901,3 +901,37 @@
 .scrub label {
   flex: 1;
 }
+.studio .modes > button[aria-pressed="true"]:hover:not(:disabled),
+.studio .node button:first-child[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--field);
+  color: var(--ink);
+}
+@media (max-width: 460px) {
+  .top {
+    position: relative;
+    gap: 7px;
+  }
+  .top .brand {
+    flex-basis: 100%;
+  }
+  .top nav {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .top nav button {
+    flex: 1;
+  }
+  .top .tools {
+    gap: 1px;
+    flex-wrap: nowrap;
+  }
+  .top .tools button {
+    padding: 6px 4px;
+  }
+  .top .tools > details,
+  .top .tools > [data-signin] {
+    position: absolute;
+    right: 12px;
+    top: 10px;
+  }
+}

@@ -1,3 +1,4 @@
+import { Explore } from "./Explore";
 import { Alphabet } from "./Alphabet";
 import { request } from "../auth";
 import { preferences } from "../state/preferences";
@@ -17,7 +18,8 @@ import { Lineage } from "./Lineage";
 import css from "./studio.module.css";
 import { Account, SignIn, Settings, type AccountPanel } from "./Account";
 import { Projects } from "./Projects";
-type Panel = AccountPanel | "Export" | "Compare" | "Help" | "Project" | "Variations" | "Timeline" | null;
+type Panel =
+  "Explore" | AccountPanel | "Export" | "Compare" | "Help" | "Project" | "Variations" | "Timeline" | null;
 type UI = {
   view: "Lab" | "Gallery" | "Alphabet";
   panel: Panel;
@@ -161,7 +163,7 @@ export function Studio({ app }: { app: App }) {
     const refresh = () =>
       void savedFonts()
         .then(async (list) => {
-          if (!owner) return list;
+          if (!owner || !live) return list;
           const remote = await request<FontReference[]>(owner, "/api/fonts").catch(() => []);
           const loaded = await Promise.allSettled(
             remote.filter((f) => !list.some((x) => x.id === f.id)).map((f) => cloudFace(owner, f)),
@@ -308,6 +310,7 @@ export function Studio({ app }: { app: App }) {
                 {view}
               </button>
             ))}
+            <button onClick={() => open("Explore")}>Explore</button>
           </nav>
         )}
         <div className={css.tools}>
@@ -481,6 +484,7 @@ export function Studio({ app }: { app: App }) {
       )}
       {ui.panel && (
         <Dialog name={ui.panel} close={close}>
+          {ui.panel === "Explore" && <Explore app={app} />}
           {ui.panel === "Sign in" && <SignIn app={app} close={close} />}
           {ui.panel === "Account settings" && s.user && <Settings app={app} close={close} />}
           {ui.panel === "My Projects" && <Projects app={app} close={close} />}

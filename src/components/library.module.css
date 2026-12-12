@@ -293,3 +293,50 @@
 .grid canvas {
   max-width: 100%;
 }
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.detail canvas {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+}
+.detail a {
+  color: var(--ink);
+}
+.detail summary {
+  cursor: pointer;
+}
+.empty {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+  padding: 42px 16px;
+  background: var(--panel2);
+  border-radius: 14px;
+}
+.empty b {
+  font:
+    84px/1 "Instrument Serif",
+    serif;
+  color: var(--accent);
+}
+@media (max-width: 640px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail canvas {
+    max-width: 320px;
+    margin: auto;
+  }
+}
+.line button,
+.form button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

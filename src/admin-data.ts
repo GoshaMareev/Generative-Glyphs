@@ -5,6 +5,7 @@ export type AccountRow = {
   id: string;
   name: string;
   avatar: string;
+  moderator?: number;
   role: Role;
   status: Status;
   created: number | null;

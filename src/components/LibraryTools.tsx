@@ -158,7 +158,7 @@ export function Versions({ app }: Props) {
         const doc = normalizeDocument(owner ? await request(owner, path + "/" + row.revision) : row.doc);
         if (!doc) throw Error("Cannot read this version");
         const name = app.state.projectName.slice(0, 50) + " · restored";
-        const id = owner ? (await createProject(owner, name, doc)).id : createGuest(name, doc);
+        const id = owner ? (await createProject(owner, name, doc, app.project)).id : createGuest(name, doc);
         app.props.switchProject?.(id, name, app.state.user);
       } else if (owner) {
         await request(owner, path, "POST");

@@ -23,6 +23,6 @@
     "worker/projects.ts",
     "worker/admin.ts",
     "src/admin-data.ts",
-    "worker/library.ts"
+    "worker/library.ts","worker/community.ts"
   ]
 }

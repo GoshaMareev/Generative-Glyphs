@@ -66,6 +66,9 @@ export default class App extends React.Component<
       ? serialized(this.base)
       : this.initial.raw || "";
   _cloudLoaded = false;
+  get revision() {
+    return this.queue.revision;
+  }
   get _cloudQueue() {
     return this.queue.pending;
   }

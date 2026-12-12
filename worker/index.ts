@@ -1,3 +1,4 @@
+import { community, feed } from "./community";
 import { service, controls, fonts, versions, preferences } from "./library";
 import { admin, recordActivity, track, issue } from "./admin";
 import { auth, providers, session } from "./oauth";
@@ -62,9 +63,14 @@ export default {
         });
       }
       if (paused) return error(503, "maintenance");
+      if (path === "/api/explore" && req.method === "GET")
+        return env.DB
+          ? await feed(env.DB, url, user && req.headers.get("x-account") === user.id ? user : undefined)
+          : json({ items: [], more: false });
       if (!user) return error(401, "unauthorized");
       // Another tab may have switched accounts while this one was editing.
       if (req.headers.get("x-account") !== user.id) return error(403, "account_changed");
+      if (path === "/api/community") return await community(req, env.DB, user);
       if (path.startsWith("/api/admin/")) {
         if (user.role !== "admin") return error(403, "admin_required");
         if (path === "/api/admin/settings") return await controls(req, env.DB, user.id);

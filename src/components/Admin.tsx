@@ -594,6 +594,27 @@ function Users({ id, refresh, reload }: Props & { reload: () => void }) {
                         <span className={css.sub}>Protected</span>
                       ) : (
                         <div className={css.actions}>
+                          <button
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  (u.moderator
+                                    ? "Remove moderator permissions from "
+                                    : "Allow community moderation for ") +
+                                    u.name +
+                                    "?",
+                                )
+                              )
+                                void request(id, "/api/community", "POST", {
+                                  action: u.moderator ? "revoke" : "grant",
+                                  id: u.id,
+                                })
+                                  .then(reload)
+                                  .catch(() => tell("Could not update permissions."));
+                            }}
+                          >
+                            {u.moderator ? "Remove moderator" : "Make moderator"}
+                          </button>
                           {u.sessions > 0 && (
                             <button onClick={() => ask({ user: u, action: "revoke" })}>End sessions</button>
                           )}

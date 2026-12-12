@@ -60,6 +60,7 @@ export async function projects(req: Request, db: D1Database, owner: string, id?:
       document?: unknown;
       folder?: unknown;
       tags?: unknown;
+      copyOf?: unknown;
       restore?: unknown;
     }>
   ).catch(() => null);
@@ -98,7 +99,17 @@ export async function projects(req: Request, db: D1Database, owner: string, id?:
       return error(413, "too_large");
     if (!id) {
       const newId = crypto.randomUUID();
-      await insertProject(db, owner, newId, name, doc).run();
+      const create = insertProject(db, owner, newId, name, doc);
+      if (typeof body?.copyOf === "string")
+        await db.batch([
+          create,
+          db
+            .prepare(
+              "UPDATE projects SET source=(SELECT source FROM projects WHERE owner=? AND id=?) WHERE id=? AND owner=?",
+            )
+            .bind(owner, body.copyOf, newId, owner),
+        ]);
+      else await create.run();
       return json({ id: newId, revision: "1" }, 201);
     }
     const row = await db

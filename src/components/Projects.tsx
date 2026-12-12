@@ -108,7 +108,7 @@ export function Projects({ app, close }: { app: App; close: () => void }) {
           if (!original) throw Error("Cannot open the original project.");
           doc = original;
         }
-        const id = owner ? (await createProject(owner, title, doc)).id : createGuest(title, doc);
+        const id = owner ? (await createProject(owner, title, doc, source?.id)).id : createGuest(title, doc);
         open(id, title);
       }
     } catch (e) {

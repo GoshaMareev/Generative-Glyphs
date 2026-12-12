@@ -76,7 +76,7 @@ async function overview(db: DB) {
     projects: projects.results,
     metrics: metrics.results,
     sessions: sessions || 0,
-    version: "1.2.1",
+    version: "1.5.0",
   } satisfies Overview);
 }
 
@@ -97,7 +97,7 @@ async function users(db: DB, url: URL, offset: number) {
     .first<number>("n");
   const { results } = await db
     .prepare(
-      `SELECT a.id,a.name,a.role,a.status,a.created_at created,a.last_seen lastSeen,
+      `SELECT a.id,a.name,a.role,a.moderator,a.status,a.created_at created,a.last_seen lastSeen,
  (SELECT avatar FROM identities WHERE owner=a.id ORDER BY provider LIMIT 1) avatar,
  (SELECT group_concat(provider) FROM identities WHERE owner=a.id) providers,
  (SELECT count(*) FROM projects WHERE owner=a.id) projects,

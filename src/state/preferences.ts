@@ -7,7 +7,15 @@ export interface Preferences {
   presets?: Record<string, GlyphSettings>;
   palettes?: Record<string, GlyphSettings>;
 }
-export async function preferences(owner: string): Promise<Preferences> {
+const reads = new Map<string, Promise<Preferences>>();
+export function preferences(owner: string) {
+  const active = reads.get(owner);
+  if (active) return active;
+  const promise = load(owner).finally(() => reads.delete(owner));
+  reads.set(owner, promise);
+  return promise;
+}
+async function load(owner: string): Promise<Preferences> {
   const raw = owner
     ? await request<Preferences>(owner, "/api/preferences")
     : JSON.parse(readLocal("gg.preferences") || "{}");
