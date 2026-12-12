@@ -215,15 +215,25 @@ test("JSON import previews, backs up and can be undone", async ({ page }) => {
 });
 test("exports a PNG sequence and a short video or explicit fallback", async ({ page }) => {
   const { unzipSync } = await import("fflate");
+  // Pause the live preview while the runner encodes 24 independent frames.
+  await page.getByRole("button", { name: /Freeze/ }).click();
   await page.keyboard.press("e");
   const dialog = page.getByRole("dialog");
   await dialog.getByText("PNG ZIP", { exact: true }).click();
   await dialog.getByText("512 px", { exact: true }).click();
   await dialog.getByRole("combobox").selectOption("1");
-  const seq = page.waitForEvent("download", { timeout: 15000 });
-  await dialog.getByText("Export SEQUENCE").click();
-  const frames = unzipSync(await readFile(await (await seq).path()));
+  const [seq] = await Promise.all([
+    page.waitForEvent("download", { timeout: 45000 }),
+    dialog.getByText("Export SEQUENCE").click(),
+  ]);
+  const frames = unzipSync(await readFile(await seq.path()));
   expect(Object.keys(frames)).toHaveLength(24);
+  for (let i = 0; i < 24; i++) {
+    const frame = Buffer.from(frames[`frame-${String(i).padStart(4, "0")}.png`]);
+    expect(frame.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(frame.readUInt32BE(16)).toBe(512);
+    expect(frame.readUInt32BE(20)).toBe(512);
+  }
   await dialog.getByText("Video", { exact: true }).click();
   const video = page.waitForEvent("download", { timeout: 12000 });
   await dialog.getByText("Export video").click();

@@ -19,6 +19,14 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps
       - run: npm run check
+      - name: Save Playwright diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: dist
