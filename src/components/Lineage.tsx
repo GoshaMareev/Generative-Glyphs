@@ -121,22 +121,37 @@ export function Lineage({ app, compare }: { app: App; compare: () => void }) {
                     <path
                       key={node.id + "-" + i}
                       d={
-                        "M" +
-                        (p.x + 64) +
-                        " " +
-                        (p.y + 31) +
-                        " C" +
-                        (p.x + 109) +
-                        " " +
-                        (p.y + 31) +
-                        " " +
-                        (x - 44) +
-                        " " +
-                        (y + 31) +
-                        " " +
-                        x +
-                        " " +
-                        (y + 31)
+                        x - p.x > 140
+                          ? "M" +
+                            (p.x + 64) +
+                            " " +
+                            (p.y + 31) +
+                            " q30 0 30 " +
+                            (p.y < y ? 20 : -20) +
+                            " V" +
+                            (Math.max(p.y, y) + 76) +
+                            " H" +
+                            (x - 24) +
+                            " V" +
+                            (y + 31) +
+                            " H" +
+                            x
+                          : "M" +
+                            (p.x + 64) +
+                            " " +
+                            (p.y + 31) +
+                            " C" +
+                            (p.x + 109) +
+                            " " +
+                            (p.y + 31) +
+                            " " +
+                            (x - 44) +
+                            " " +
+                            (y + 31) +
+                            " " +
+                            x +
+                            " " +
+                            (y + 31)
                       }
                       fill="none"
                       stroke={node.color || (i ? "var(--accent)" : "var(--rule)")}

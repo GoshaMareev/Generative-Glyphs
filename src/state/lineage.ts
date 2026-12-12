@@ -86,8 +86,8 @@ export function layout(nodes: GNode[]) {
       const x = level(node.id),
         y = rows[x] || 0;
       rows[x] = y + 1;
-      return [node.id, { x: 24 + 136 * x, y: 16 + y * 102, node }];
+      return [node.id, { x: 24 + 136 * x, y: 12 + y * 94, node }];
     }),
   );
-  return { positions, width: rows.length * 136 + 20, height: Math.max(...rows) * 102 + 22 };
+  return { positions, width: rows.length * 136 + 20, height: Math.max(...rows) * 94 + 10 };
 }

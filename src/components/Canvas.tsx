@@ -53,17 +53,22 @@ export function Preview({
       ctx?.clearRect(0, 0, 256, 256);
       ctx?.drawImage(tile, 0, 0);
     };
+    let visible = false;
+    const refresh = () => {
+      if (visible) draw();
+    };
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting) draw();
+        visible = entries[0].isIntersecting;
+        refresh();
       },
       { rootMargin: "80px" },
     );
     io.observe(el);
-    window.addEventListener("glyph-font", draw);
+    window.addEventListener("glyph-font", refresh);
     return () => {
       io.disconnect();
-      window.removeEventListener("glyph-font", draw);
+      window.removeEventListener("glyph-font", refresh);
     };
   }, [key]);
   return <canvas ref={ref} width="256" height="256" aria-label={g.char + " · " + g.mode} />;

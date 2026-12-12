@@ -565,3 +565,19 @@
     gap: 8px;
   }
 }
+.node span {
+  background: var(--panel2);
+}
+@media (min-height: 820px) and (min-width: 821px) {
+  .tree {
+    min-height: 200px;
+  }
+}
+@media (max-height: 660px) and (min-width: 821px) {
+  .tree {
+    height: 134px;
+  }
+  .top {
+    padding-block: 6px;
+  }
+}
