@@ -255,7 +255,7 @@ export function Studio({ app }: { app: App }) {
       if (s.sharing) return;
       if (key === "m" && ui.view === "Lab") app.commit("mutate");
       if (key === "g" || key === "l") update({ view: key === "g" ? "Gallery" : "Lab", focus: false });
-      if (/^[1-5]$/.test(key)) mode(MODE_LIST[+key - 1].m);
+      if (/^[1-9]$/.test(key)) mode(MODE_LIST[+key - 1].m);
     }
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
@@ -393,7 +393,7 @@ export function Studio({ app }: { app: App }) {
                       {m.t}
                       <small>{m.d}</small>
                     </span>
-                    <small>{i + 1}</small>
+                    <small>{i < 9 ? i + 1 : ""}</small>
                   </button>
                 ))}
                 <div className={css.account}>
@@ -501,7 +501,7 @@ export function Studio({ app }: { app: App }) {
                 parent. Double-click to rename.
               </p>
               <p>
-                1–5 Renderers · M Mutate · F Freeze · P Focus · E Export · T Theme · G Gallery · L Lab ·
+                1–9 Renderers · M Mutate · F Freeze · P Focus · E Export · T Theme · G Gallery · L Lab ·
                 Ctrl/⌘ Z Undo · Shift Ctrl/⌘ Z Redo
               </p>
             </>

@@ -249,7 +249,7 @@
 }
 .range {
   display: grid;
-  grid-template-columns: 1fr 64px 24px;
+  grid-template-columns: 1fr 56px 24px 24px;
   align-items: center;
   margin-top: 7px;
 }
@@ -828,4 +828,76 @@
   .tools {
     flex-basis: 100%;
   }
+}
+.creative {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-top: 10px;
+}
+.creative input[placeholder] {
+  width: 100%;
+  min-width: 0;
+}
+.creative input[type="range"] {
+  display: block;
+  width: 100%;
+}
+.creative button {
+  overflow-wrap: anywhere;
+}
+.swatches,
+.pair {
+  display: flex;
+  gap: 6px;
+}
+.swatches button {
+  flex: 1;
+  height: 32px;
+  border: 1px solid var(--line);
+}
+.pair div {
+  width: 48%;
+  text-align: center;
+  font-size: 11px;
+}
+.pair canvas {
+  width: 100%;
+  display: block;
+}
+.inspector .resetGroup {
+  font-size: 11px;
+  color: var(--sub);
+  margin: 6px 0 0;
+  padding: 4px 0;
+}
+.track,
+.scrub {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  overflow: auto;
+}
+.track > div {
+  width: 124px;
+  flex: none;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: grab;
+}
+.track canvas,
+.scrub canvas {
+  width: 100px;
+  margin: auto;
+}
+.track input,
+.scrub input {
+  width: 100%;
+}
+.scrub label {
+  flex: 1;
 }

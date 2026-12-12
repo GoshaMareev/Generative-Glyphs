@@ -15,6 +15,7 @@ self.onmessage = ({
   const palette = gifPalette(
     { ...THEMES[doc.theme], glyphInk: settings.ink, glyphAccent: settings.accent },
     bg,
+    settings.gradient,
   );
   const cache = new Int16Array(32768).fill(-1),
     frames: Uint8Array[] = [];

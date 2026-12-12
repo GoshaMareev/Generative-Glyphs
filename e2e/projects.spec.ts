@@ -41,7 +41,7 @@ test("both sign-ins offer an explicit guest copy and use separate endpoints", as
     await page.route("**" + path, (r) => r.fulfill({ contentType: "text/html", body: "Test provider" }));
     await page.goto("/");
     await page.getByText("Sign in", { exact: true }).click();
-    const copy = page.getByRole("checkbox");
+    const copy = page.getByRole("dialog").getByRole("checkbox", { name: /Copy .* to my account/ });
     await expect(copy).not.toBeChecked();
     if (p === "Google") await copy.check();
     await page.getByText("Continue with " + p).click();

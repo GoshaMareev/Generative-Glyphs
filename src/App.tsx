@@ -15,6 +15,7 @@ import { History } from "./state/history";
 import { CloudQueue } from "./state/cloud-sync";
 import { nodeGlyph, render, interpolate } from "./engine/renderer";
 import { paint } from "./engine/geometry";
+import { setup, dimensions } from "./export/stills";
 import { downloadBlob } from "./export/raster";
 import { exportFilename, EXPORT_SIZES } from "./export-settings";
 import { paths, svg } from "./export/svg";
@@ -23,6 +24,10 @@ import { Studio } from "./components/Studio";
 import { recordVideo } from "./export/video";
 import { animate } from "./export/animate";
 export interface State extends LabDocument {
+  intensity: number;
+  aspect: string;
+  videoSize: number;
+  fps: number;
   frozen: boolean;
   sharing: boolean;
   storageError: boolean;
@@ -72,6 +77,10 @@ export default class App extends React.Component<
     ...this.initial.share,
     activeId: this.initial.share ? null : this.base.activeId,
     sharing: !!this.initial.share,
+    intensity: 1,
+    aspect: "1:1",
+    videoSize: 512,
+    fps: 30,
     frozen: !!this.initial.share || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
     user: this.props.workspace?.user || null,
     projectName: this.props.workspace?.name || "Untitled",
@@ -434,7 +443,7 @@ export default class App extends React.Component<
         ...append(
           d,
           kind === "mutate" && d.mut !== "random" ? d.mut : kind,
-          kind === "mutate" ? variation(d, d.mut, Math.random, 1) : d.params,
+          kind === "mutate" ? variation(d, d.mut, Math.random, d.intensity) : d.params,
         ),
         playing: false,
       });
@@ -489,15 +498,34 @@ export default class App extends React.Component<
     const bg = s.exportBg || format === "jpg" ? THEMES[s.theme].bg : null;
     const name = exportFilename(String(s.seed), format, resolution);
     try {
+      const { w, h, side } = dimensions(1024, s.aspect);
       if (format === "svg")
         return this.exportFile(
-          new Blob([svg(paths(render(doc, this.t)), bg)], { type: "image/svg+xml" }),
+          new Blob(
+            [
+              svg(
+                '<g transform="translate(' +
+                  (w - side) / 2 +
+                  " " +
+                  (h - side) / 2 +
+                  ") scale(" +
+                  side / 1024 +
+                  ')">' +
+                  paths(render(doc, this.t)) +
+                  "</g>",
+                bg,
+                w,
+                h,
+              ),
+            ],
+            { type: "image/svg+xml" },
+          ),
           name,
           "svg",
         );
       const off = document.createElement("canvas");
-      off.width = off.height = size;
-      this.renderFrame(off.getContext("2d")!, size, s.mode, doc.params, s.char, s.theme, this.t, bg, doc);
+      const target = setup(off, size, s.aspect, bg);
+      this.renderFrame(target.ctx, target.side, s.mode, doc.params, s.char, s.theme, this.t, bg, doc);
       this.patch({ exporting: true });
       off.toBlob(
         (blob) => {

@@ -28,6 +28,9 @@ export interface GlyphSettings {
 export interface LabDocument extends GlyphSettings {
   schemaVersion: 2;
   timeline: string[];
+  timings?: { weight: number; ease: string }[];
+  pingPong?: boolean;
+  fixed?: ParamKey[];
   alphabet: AlphabetSettings;
   nodes: GNode[];
   activeId: string | null;
@@ -121,7 +124,11 @@ export function normalizeGlyph(value: unknown): GlyphSettings | null {
     loop: d.loop === true,
     duration: Math.round(bounded(d.duration, 1, 8, 3)),
     locks: genes.filter((k) => Array.isArray(d.locks) && d.locks.includes(k)),
-    palette: { ink: color(palette.ink), accent: color(palette.accent) },
+    palette: {
+      ...(color(palette.gradient) ? { gradient: color(palette.gradient) } : {}),
+      ink: color(palette.ink),
+      accent: color(palette.accent),
+    },
   };
 }
 
@@ -195,6 +202,14 @@ export function normalizeDocument(value: unknown): LabDocument | null {
   const mutations = ["random", "soften", "sharpen", "grow", "erode", "distort", "pulse"];
   return {
     schemaVersion: 2,
+    timings: Array.isArray(d.timings)
+      ? d.timings.slice(0, 32).map((row) => ({
+          weight: bounded(row?.weight, 0.1, 5, 1),
+          ease: ["linear", "in", "out", "hold"].includes(row?.ease) ? row.ease : "smooth",
+        }))
+      : [],
+    pingPong: d.pingPong === true,
+    fixed: genes.filter((k) => Array.isArray(d.fixed) && d.fixed.includes(k)),
     timeline: Array.isArray(d.timeline)
       ? d.timeline.filter((v): v is string => typeof v === "string" && ids.has(v)).slice(0, 32)
       : [],

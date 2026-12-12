@@ -31,6 +31,7 @@ export const formats = [
   "mp4",
   "webm",
   "sequence",
+  "favorites",
   "alphabet-png",
   "alphabet-svg",
   "alphabet-zip",

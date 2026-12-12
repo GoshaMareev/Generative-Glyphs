@@ -66,6 +66,7 @@ export function remove(d: LabDocument, id: string) {
     nodes,
     activeId,
     mateId: d.mateId && (deleted.has(d.mateId) || d.mateId === activeId) ? null : d.mateId,
+    timings: d.timings?.filter((_, i) => !deleted.has(d.timeline[i])),
     timeline: d.timeline.filter((k) => !deleted.has(k)),
   };
 }

@@ -18,7 +18,18 @@ export type ParamKey =
 
 export type Params = Record<ParamKey, number>;
 
-export type Mode = "dots" | "scan" | "ribbon" | "contour" | "hatch";
+export type Mode =
+  | "dots"
+  | "scan"
+  | "ribbon"
+  | "contour"
+  | "hatch"
+  | "halftone"
+  | "voronoi"
+  | "particles"
+  | "glitch"
+  | "wireframe"
+  | "stipple";
 
 export interface GNode {
   id: string;
@@ -52,6 +63,7 @@ export interface Theme {
 }
 
 export interface Palette {
+  gradient?: string;
   ink: string;
   accent: string;
 }
@@ -127,6 +139,12 @@ export const MODE_LIST: { m: Mode; t: string; d: string }[] = [
   { m: "ribbon", t: "Ribbon", d: "v-strokes" },
   { m: "contour", t: "Contour", d: "edge stipple" },
   { m: "hatch", t: "Hatch", d: "cross-strokes" },
+  { m: "halftone", t: "Halftone", d: "print screen" },
+  { m: "voronoi", t: "Voronoi", d: "cell mosaic" },
+  { m: "particles", t: "Particles", d: "flow trails" },
+  { m: "glitch", t: "Glitch", d: "split signal" },
+  { m: "wireframe", t: "Wireframe", d: "triangle mesh" },
+  { m: "stipple", t: "Stipple", d: "grain field" },
 ];
 
 export const MODE_NAME: Record<string, string> = {
@@ -135,6 +153,12 @@ export const MODE_NAME: Record<string, string> = {
   ribbon: "Ribbon",
   contour: "Contour",
   hatch: "Hatch",
+  halftone: "Halftone",
+  voronoi: "Voronoi",
+  particles: "Particles",
+  glitch: "Glitch",
+  wireframe: "Wireframe",
+  stipple: "Stipple",
 };
 
 export const MODE_ICON: Record<string, string> = {
@@ -143,6 +167,12 @@ export const MODE_ICON: Record<string, string> = {
   ribbon: "‖",
   contour: "○",
   hatch: "#",
+  halftone: "◉",
+  voronoi: "⬡",
+  particles: "⋰",
+  glitch: "≋",
+  wireframe: "△",
+  stipple: "∴",
 };
 
 export const PRESETS: Preset[] = [
