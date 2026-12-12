@@ -31,7 +31,13 @@ Before migration, record the current D1 Time Travel bookmark with `npx wrangler 
 
 ## One publishing path
 
-The historical integration is Cloudflare Workers Builds. The GitHub Actions workflow checks pull requests and main immediately. Its write jobs are gated by the repository variable GLYPHS_DEPLOY. Verify the following before turning them on.
+Cloudflare Workers Builds publishes the production Worker from `main`. Keep **Production branch** set to `main` and **Builds for Preview branches** off. In the legacy interface, disable **Builds for non-production branches**. Never use `wrangler deploy` as the non-production version command.
+
+For a manual recovery deploy, use `npm run deploy`. It checks the branch, working tree and remote main commit before and after building. Direct Wrangler commands and dashboard edits are outside this check. Limit production write access to trusted release operators.
+
+## Optional GitHub Actions deployment
+
+The GitHub Actions workflow checks pull requests and main immediately. Its write jobs are gated by the repository variable GLYPHS_DEPLOY. Verify the following before turning them on.
 
 1. Configure the production and preview GitHub environments. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN separately to each environment. Restrict production deployments to main. Use scoped credentials. Keep the production Worker secret GITHUB_CLIENT_SECRET in Cloudflare. Keep the production GG_KV binding and glyphs.mareevapps.com route.
 2. Create a separate non-production KV namespace and set PREVIEW_KV_ID in the preview environment. The generator refuses the production ID. Internal PRs use a Worker named generative-glyphs-pr-N on workers.dev with no custom domain, production D1 or OAuth. Preview Workers share this test namespace. Fork PRs run only checks. Closing a PR removes its Worker.

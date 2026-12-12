@@ -13,3 +13,10 @@ coverage
 test-results/
 playwright-report/
 wrangler.preview.json
+
+# Local OAuth downloads and private signing material
+client_secret*.json
+*.key
+*.p12
+*.pfx
+*.pem
