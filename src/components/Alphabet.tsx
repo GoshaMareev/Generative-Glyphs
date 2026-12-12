@@ -59,6 +59,7 @@ export function Alphabet({ app, missingFont }: { app: App; missingFont: boolean 
   function start(format: Job["format"]) {
     setProgress(0);
     const fail = () => {
+      app.exportEvent("error");
       cancel();
       app.patch({ notice: "Unable to render the sheet. Try fewer characters." });
     };
@@ -82,7 +83,11 @@ export function Alphabet({ app, missingFont }: { app: App; missingFont: boolean 
         if (data.error) return fail();
         if (data.bytes) {
           const type = { png: "image/png", svg: "image/svg+xml", zip: "application/zip" }[format];
-          app.downloadBlob(new Blob([data.bytes], { type }), "alphabet-" + s.seed + "." + format);
+          app.exportFile(
+            new Blob([data.bytes], { type }),
+            "alphabet-" + s.seed + "." + format,
+            `alphabet-${format}`,
+          );
           cancel();
         } else {
           setProgress(data.next / chars.length);

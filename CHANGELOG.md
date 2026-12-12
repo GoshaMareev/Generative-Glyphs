@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.1
+- Locked parameters now disable the slider, numeric field and double-click reset until unlocked.
+
+## 1.2.0
+- Added server-enforced user and administrator roles with a protected Admin Panel.
+- Added account search, filters, session revocation, blocking, unblocking and an audit log.
+- Added 7-day and 30-day charts, aggregate project storage, renderer and export statistics, and error counters for signed-in workflows.
+
+## 1.1.0
+- Added Google and GitHub sign-in, explicit account linking, display names, avatars, ZIP backups and account deletion.
+- Added My Projects with rendered thumbnails, search, duplication, renaming and deletion. Guest projects live in this browser and can be copied to the cloud at sign-in.
+- Added revision-checked D1 autosave, recovery of interrupted saves and one-time import of GitHub galleries from KV. Sign in again after upgrading.
+
 ## 1.0.0
 - Added Latin, Russian and numeric specimens, custom character sets, per-letter adjustments and cancellable background export to SVG, PNG and ZIP.
 - Added sample projects, a local Worker configuration, bilingual documentation and browser checks across three engines.

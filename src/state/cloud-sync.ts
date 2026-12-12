@@ -1,7 +1,8 @@
-import { saveGallery } from "../auth";
+import { saveGallery, type Target } from "../auth";
 import type { LabDocument } from "../lab-document";
 import { serialized } from "./document";
 export class CloudQueue {
+  constructor(private target: Target) {}
   pending = Promise.resolve();
   revision?: string;
   saved = "";
@@ -25,7 +26,7 @@ export class CloudQueue {
     notify("saving");
     this.pending = this.pending.then(async () => {
       if (!active() || epoch !== this.epoch) return;
-      const result = await saveGallery(doc, this.revision);
+      const result = await saveGallery(doc, this.revision, this.target);
       if (!active() || epoch !== this.epoch) return;
       if (result === "conflict") {
         this.epoch++;

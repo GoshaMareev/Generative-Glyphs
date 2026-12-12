@@ -13,6 +13,7 @@ export async function animate(app: App, format: "gif" | "sequence") {
   let cancelled = false,
     worker: Worker | undefined;
   const finish = (notice = "") => {
+    if (notice && notice !== "Cancelled" && !cancelled) app.exportEvent("error");
     cancelled = true;
     worker?.terminate();
     app._cancelRecording = null;
@@ -26,7 +27,7 @@ export async function animate(app: App, format: "gif" | "sequence") {
       worker.onerror = () => finish("Unable to encode GIF. Try a PNG sequence.");
       worker.onmessage = ({ data }) => {
         if (data.bytes) {
-          app.downloadBlob(new Blob([data.bytes], { type: "image/gif" }), "glyph-" + doc.seed + ".gif");
+          app.exportFile(new Blob([data.bytes], { type: "image/gif" }), "glyph-" + doc.seed + ".gif", "gif");
           finish();
         } else app.patch({ progress: data.progress });
       };
@@ -57,9 +58,10 @@ export async function animate(app: App, format: "gif" | "sequence") {
       if (!cancelled) app.patch({ progress: (i + 1) / count });
     }
     if (cancelled) return;
-    app.downloadBlob(
+    app.exportFile(
       new Blob([new Uint8Array(zipSync(files, { level: 0 }))], { type: "application/zip" }),
       "frames-" + doc.seed + ".zip",
+      "sequence",
     );
     finish();
   } catch {

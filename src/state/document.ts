@@ -46,15 +46,15 @@ export function documentOf(s: LabDocument): LabDocument {
   };
 }
 export const serialized = (d: LabDocument) => JSON.stringify(documentOf(d));
-export function readLocal() {
+export function readLocal(key = SAVE_KEY) {
   try {
-    return localStorage.getItem(SAVE_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
-export function start() {
-  const raw = readLocal(),
+export function start(key = SAVE_KEY) {
+  const raw = readLocal(key),
     saved = parseDocument(raw);
   const initial = saved || normalizeDocument({ nodes: initialNodes() })!;
   const hash = window.location.hash.match(/[#&]g=([^&]+)/);

@@ -73,6 +73,32 @@ test("frozen output scales geometry, with pure SVG as reference", async ({ page 
   expect(svg).toContain("<circle");
   expect(svg).not.toContain("<image");
 });
+test("a locked parameter resists editing and reset until unlocked", async ({ page }) => {
+  const slider = page.getByRole("slider", { name: "Scale", exact: true });
+  const value = page.getByRole("spinbutton", { name: "Scale value" });
+  const label = page.getByText("Scale", { exact: true });
+  await value.fill("0.71");
+  await page.getByRole("button", { name: "Lock Scale", exact: true }).click();
+  await expect(slider).toBeDisabled();
+  await expect(value).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Unlock Scale" })).toHaveAttribute("title", "Unlock to edit");
+  // The label inherits the disabled slider’s actionability. Send a real double-click.
+  await label.dblclick({ force: true });
+  await expect(slider).toHaveValue("0.71");
+  await page.keyboard.press("m");
+  await expect(page.locator("[data-gg-node]")).toHaveCount(7);
+  await expect(value).toHaveValue("0.71");
+  await page.reload();
+  await expect(slider).toBeDisabled();
+  await expect(value).toHaveValue("0.71");
+  await page.getByRole("button", { name: "Unlock Scale" }).click();
+  await expect(slider).toBeEnabled();
+  await expect(value).toBeEnabled();
+  await slider.press("ArrowRight");
+  await expect(value).toHaveValue("0.72");
+  await label.dblclick();
+  await expect(slider).toHaveValue("0.42");
+});
 test("two variations, gene lock, breeding and timeline", async ({ page }) => {
   await page.getByTitle("Lock Scale").click();
   await page.getByText("Variations", { exact: true }).click();

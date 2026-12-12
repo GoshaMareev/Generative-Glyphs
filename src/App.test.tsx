@@ -9,16 +9,26 @@ import { normalizeDocument, parseDocument, SAVE_KEY } from "./lab-document";
 import { fetchGallery, fetchMe, saveGallery } from "./auth";
 
 vi.mock("./auth", () => ({
-  fetchMe: vi.fn(async () => ({ configured: false, user: null })),
-  fetchGallery: vi.fn(async () => ({ ok: true, gallery: null })),
-  saveGallery: vi.fn(async () => true),
-  logout: vi.fn(async () => {}),
+  metric: vi.fn(),
+  fetchMe: vi.fn(async () => ({ providers: [], user: null })),
+  fetchGallery: vi.fn(async () => ({ ok: true, revision: "1", gallery: null })),
+  saveGallery: vi.fn(async () => ({ revision: "2" })),
 }));
 
+const testUser = {
+  role: "user" as const,
+  id: "user1",
+  provider: "github" as const,
+  linked: [],
+  login: "me",
+  name: "Test",
+  avatar: "",
+};
 async function mount() {
   const ref = React.createRef<App>();
   await act(async () => {
-    render(<App ref={ref} />);
+    const me = await fetchMe();
+    render(<App ref={ref} workspace={{ ...me, project: "default", name: "Untitled" }} />);
   });
   return ref.current!;
 }
@@ -28,10 +38,10 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("gg.onboarded", "1");
   window.history.replaceState(null, "", "/");
-  vi.mocked(fetchMe).mockResolvedValue({ configured: false, user: null });
-  vi.mocked(fetchGallery).mockResolvedValue({ ok: true, gallery: null });
+  vi.mocked(fetchMe).mockResolvedValue({ providers: [], user: null });
+  vi.mocked(fetchGallery).mockResolvedValue({ ok: true, revision: "1", gallery: null });
   vi.mocked(saveGallery).mockClear();
-  vi.mocked(saveGallery).mockResolvedValue(true);
+  vi.mocked(saveGallery).mockResolvedValue({ revision: "2" });
 });
 
 afterEach(() => {
@@ -148,7 +158,7 @@ describe("state and history", () => {
     expect(app.state.storageError).toBe(true);
     expect(app._lastSaved).toBe("");
     act(() => app.persistLocal());
-    expect(set).toHaveBeenCalledTimes(2);
+    expect(set.mock.calls.filter(([key]) => key === SAVE_KEY)).toHaveLength(2);
     expect(app.state.storageError).toBe(false);
     expect(parseDocument(localStorage.getItem(SAVE_KEY))).not.toBeNull();
   });
@@ -160,11 +170,12 @@ describe("state and history", () => {
       "/#g=" + encodeURIComponent(JSON.stringify({ c: "Q", p: P(), t: 2.5 })),
     );
     vi.mocked(fetchMe).mockResolvedValue({
-      configured: true,
-      user: { login: "test", name: null, avatar: "https://example.test/avatar.png" },
+      providers: ["github"],
+      user: testUser,
     });
     vi.mocked(fetchGallery).mockResolvedValue({
       ok: true,
+      revision: "1",
       gallery: normalizeDocument({ nodes: initialNodes() }),
     });
     const app = await mount();
@@ -175,10 +186,10 @@ describe("state and history", () => {
   });
 
   it("does not replace an edit made while the cloud read is in flight", async () => {
-    let resolve!: (value: { ok: true; gallery: unknown }) => void;
+    let resolve!: (value: { ok: true; revision: string; gallery: unknown }) => void;
     vi.mocked(fetchMe).mockResolvedValue({
-      configured: true,
-      user: { login: "test", name: null, avatar: "https://example.test/avatar.png" },
+      providers: ["github"],
+      user: testUser,
     });
     vi.mocked(fetchGallery).mockReturnValue(
       new Promise((done) => {
@@ -188,15 +199,15 @@ describe("state and history", () => {
     const app = await mount();
     act(() => app.setChar("Z"));
     await act(async () => {
-      resolve({ ok: true, gallery: normalizeDocument({ nodes: initialNodes() }) });
+      resolve({ ok: true, revision: "1", gallery: normalizeDocument({ nodes: initialNodes() }) });
     });
     expect(app.state.char).toBe("Z");
   });
 
   it("never seeds over cloud data after a failed cloud read", async () => {
     vi.mocked(fetchMe).mockResolvedValue({
-      configured: true,
-      user: { login: "test", name: null, avatar: "https://example.test/avatar.png" },
+      providers: ["github"],
+      user: testUser,
     });
     vi.mocked(fetchGallery).mockResolvedValue({ ok: false });
     const app = await mount();
@@ -206,16 +217,15 @@ describe("state and history", () => {
     });
     expect(app.state.cloud).toBe("error");
     expect(saveGallery).not.toHaveBeenCalled();
-    expect(parseDocument(localStorage.getItem(SAVE_KEY))?.char).toBe("Z");
+    expect(localStorage.getItem(SAVE_KEY)).toBeNull();
+    expect(parseDocument(localStorage.getItem("gg.draft.user1.default"))?.char).toBe("Z");
   });
 
   it("serializes cloud writes and ignores duplicate requests for the same snapshot", async () => {
     const app = await mount();
-    act(() =>
-      app.setState({ user: { login: "test", name: null, avatar: "https://example.test/avatar.png" } }),
-    );
+    act(() => app.setState({ user: testUser }));
     app._cloudLoaded = true;
-    let release!: (value: boolean) => void;
+    let release!: (value: { revision: string }) => void;
     vi.mocked(saveGallery).mockImplementationOnce(
       () =>
         new Promise((done) => {
@@ -235,7 +245,7 @@ describe("state and history", () => {
     });
     expect(saveGallery).toHaveBeenCalledTimes(1);
     await act(async () => {
-      release(true);
+      release({ revision: "2" });
       await app._cloudQueue;
     });
     expect(saveGallery).toHaveBeenCalledTimes(2);
@@ -346,8 +356,8 @@ describe("non-destructive edits", () => {
       char: "Y",
     })!;
     window.history.replaceState(null, "", "/#g=" + encodeURIComponent(JSON.stringify({ c: "Q", p: P() })));
-    vi.mocked(fetchMe).mockResolvedValue({ configured: true, user: { login: "me", name: null, avatar: "" } });
-    vi.mocked(fetchGallery).mockResolvedValue({ ok: true, gallery: cloud });
+    vi.mocked(fetchMe).mockResolvedValue({ providers: ["github"], user: testUser });
+    vi.mocked(fetchGallery).mockResolvedValue({ ok: true, revision: "1", gallery: cloud });
     const app = await mount();
     act(() => {
       vi.advanceTimersByTime(1000);
@@ -363,7 +373,7 @@ describe("non-destructive edits", () => {
   });
   it("retries identical snapshots after a failed write", async () => {
     const app = await mount();
-    act(() => app.patch({ user: { login: "me", name: null, avatar: "" } }));
+    act(() => app.patch({ user: testUser }));
     app._cloudLoaded = true;
     vi.mocked(saveGallery).mockResolvedValueOnce(false);
     await act(async () => app.pushCloud());
@@ -383,4 +393,52 @@ it("blocks writes when a different project is observed in another tab", async ()
   expect(parseDocument(localStorage.getItem(SAVE_KEY))?.char).toBe("V");
   await act(async () => app.resolve(true));
   expect(app.state.char).toBe("V");
+});
+
+describe("cloud draft recovery", () => {
+  beforeEach(() => {
+    vi.mocked(fetchMe).mockResolvedValue({ providers: ["github"], user: testUser });
+    vi.mocked(fetchGallery).mockResolvedValue({
+      ok: true,
+      revision: "7",
+      gallery: normalizeDocument({ nodes: initialNodes() }),
+    });
+  });
+  it("recovers a delayed save after reload without touching the guest project", async () => {
+    const app = await mount();
+    act(() => app.setChar("Я"));
+    act(() => window.dispatchEvent(new Event("pagehide")));
+    cleanup();
+    const next = await mount();
+    expect(next.state.char).toBe("Я");
+    expect(saveGallery).toHaveBeenCalledWith(expect.objectContaining({ char: "Я" }), "7", {
+      account: "user1",
+      project: "default",
+    });
+    expect(localStorage.getItem("gg.draft.user1.default")).toBeNull();
+    expect(localStorage.getItem(SAVE_KEY)).toBeNull();
+  });
+  it("asks before overwriting a newer revision and can discard the interrupted save", async () => {
+    const app = await mount();
+    act(() => app.setChar("Я"));
+    cleanup();
+    vi.mocked(fetchGallery).mockResolvedValue({
+      ok: true,
+      revision: "8",
+      gallery: normalizeDocument({ nodes: initialNodes(), char: "X" }),
+    });
+    const next = await mount();
+    expect(next.state.conflict).toBe("cloud");
+    expect(saveGallery).not.toHaveBeenCalled();
+    act(() => next.resolve(true));
+    expect(next.state.char).toBe("X");
+    expect(localStorage.getItem("gg.draft.user1.default")).toBeNull();
+  });
+});
+
+it("upgrades a guest project from v1 when opening My Projects", async () => {
+  localStorage.setItem(SAVE_KEY, JSON.stringify({ schemaVersion: 1, char: "Y", nodes: initialNodes() }));
+  const app = await mount();
+  await act(async () => app.flush());
+  expect(JSON.parse(localStorage.getItem(SAVE_KEY)!)).toMatchObject({ schemaVersion: 2, char: "Y" });
 });

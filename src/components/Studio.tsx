@@ -13,7 +13,9 @@ import { Canvas, Preview, resetCache } from "./Canvas";
 import { ExportPanel } from "./Export";
 import { Lineage } from "./Lineage";
 import css from "./studio.module.css";
-type Panel = "Export" | "Compare" | "Help" | "Project" | "Variations" | "Timeline" | null;
+import { Account, SignIn, Settings, type AccountPanel } from "./Account";
+import { Projects } from "./Projects";
+type Panel = AccountPanel | "Export" | "Compare" | "Help" | "Project" | "Variations" | "Timeline" | null;
 type UI = {
   view: "Lab" | "Gallery" | "Alphabet";
   panel: Panel;
@@ -259,7 +261,19 @@ export function Studio({ app }: { app: App }) {
         <div className={css.brand}>
           <b>&amp;</b>
           <div>
-            Generative Glyphs<small>Type Lab · Hybrid</small>
+            Generative Glyphs
+            {s.sharing ? (
+              <small>Type Lab · Hybrid</small>
+            ) : (
+              <button
+                className={css.library}
+                onClick={() => open("My Projects")}
+                title={s.projectName}
+                aria-label="My Projects"
+              >
+                My Projects <span> / {s.projectName}</span> ⌄
+              </button>
+            )}
           </div>
         </div>
         {!s.sharing && (
@@ -302,6 +316,7 @@ export function Studio({ app }: { app: App }) {
               Export ↗
             </button>
           )}
+          {!s.sharing && <Account app={app} open={open} />}
         </div>
       </header>
       {missing && (
@@ -361,18 +376,8 @@ export function Studio({ app }: { app: App }) {
                   </button>
                 ))}
                 <div className={css.account}>
-                  {s.user ? (
-                    <>
-                      <span>
-                        {s.user.login} · {s.cloud}
-                      </span>
-                      <button onClick={() => app.signOut()}>Sign out</button>
-                    </>
-                  ) : s.authConfigured ? (
-                    <a href="/auth/login">Sign in with GitHub ↗</a>
-                  ) : (
-                    <small>Local workspace</small>
-                  )}
+                  <small>{s.user ? "Cloud · " + (s.cloud || "connected") : "Guest · This browser"}</small>
+                  <button onClick={() => open("My Projects")}>{s.projectName} ↗</button>
                 </div>
               </aside>
             )}
@@ -455,6 +460,9 @@ export function Studio({ app }: { app: App }) {
       )}
       {ui.panel && (
         <Dialog name={ui.panel} close={close}>
+          {ui.panel === "Sign in" && <SignIn app={app} close={close} />}
+          {ui.panel === "Account settings" && s.user && <Settings app={app} close={close} />}
+          {ui.panel === "My Projects" && <Projects app={app} close={close} />}
           {ui.panel === "Timeline" && <Timeline app={app} close={close} />}
           {ui.panel === "Variations" && <Variations app={app} close={close} />}
           {ui.panel === "Project" && <Project app={app} close={close} />}
@@ -464,8 +472,8 @@ export function Studio({ app }: { app: App }) {
             <>
               <h3>Start with a letter</h3>
               <p>
-                Choose a renderer and adjust the sliders. Double-click to reset a parameter. Lock a value to
-                keep it during mutation and breeding.
+                Choose a renderer and adjust the sliders. Locks keep values fixed during Mutate, Variations
+                and Breed. Unlock a parameter to edit it or double-click to reset it.
               </p>
               <p>
                 Fork saves a snapshot. Select ◇ on another node to compare or breed. Drag a node to change its

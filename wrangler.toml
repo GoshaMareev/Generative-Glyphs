@@ -1,6 +1,6 @@
 # Cloudflare Worker for Generative Glyphs.
-# Serves the Vite build in ./dist (ASSETS binding) and handles GitHub OAuth +
-# the per-user cloud gallery under /auth/* and /api/*. Bound to the custom
+# Serves the Vite build in ./dist (ASSETS binding) and handles Google and GitHub sign-in +
+# cloud projects under /auth/* and /api/*. Bound to the custom
 # subdomain. Use a single deploy runner. See docs/deployment.md.
 name = "generative-glyphs"
 main = "worker/index.ts"
@@ -12,7 +12,7 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 # OAuth + API must reach the Worker before the (cacheable) SPA fallback — else
 # the static-assets layer serves index.html for /auth/login and /api/*.
-run_worker_first = ["/auth/*", "/api/*"]
+run_worker_first = ["/auth/*", "/api/*", "/admin", "/admin/*"]
 
 [[routes]]
 pattern = "glyphs.mareevapps.com"
@@ -22,8 +22,12 @@ custom_domain = true
 binding = "GG_KV"
 id = "d0485d8c002a4af19adf338afdbc13ac"
 
-# GitHub OAuth. The client id is public; set it here after creating the OAuth
-# App. The secret is sensitive — set it with:
-#   npx wrangler secret put GITHUB_CLIENT_SECRET
+# Public OAuth client IDs. Both client secrets live in the Worker secret store.
 [vars]
 GITHUB_CLIENT_ID = "Ov23liXx4PxwfcuxK5Au"
+GOOGLE_CLIENT_ID = "865515168016-47s8kah6e9o21skhg5l09u6orak1s1lp.apps.googleusercontent.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "generative-glyphs-projects"
+database_id = "33453851-d66c-440b-9607-af74c80d919d"

@@ -1,7 +1,7 @@
 {
   "name": "generative-glyphs",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.2.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -23,10 +23,12 @@
     "@fontsource/geist-mono": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",
     "fflate": "^0.8.4",
+    "jose": "^6.3.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261208.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.66.0",
     "@testing-library/jest-dom": "^6.6.0",

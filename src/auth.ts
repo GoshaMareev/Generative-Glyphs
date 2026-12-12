@@ -1,67 +1,119 @@
-// Thin client for the Worker's auth/gallery API. Every call fails soft: in dev
-// (no Worker) or before OAuth is configured, /api/* 404s and we simply report
-// "not configured / signed out" so the static app keeps working unchanged.
+import type { Role, Format } from "./admin-data";
+import type { GlyphSettings, LabDocument } from "./lab-document";
 
+export type Provider = "github" | "google";
 export interface GGUser {
+  role: Role;
+  id: string;
   login: string;
-  name: string | null;
+  name: string;
   avatar: string;
+  provider: Provider;
+  linked: Provider[];
 }
 
 export interface MeResponse {
-  configured: boolean;
+  providers: Provider[];
   user: GGUser | null;
+}
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  updated: number;
+  revision?: number;
+  preview: GlyphSettings;
+}
+export interface Target {
+  account: string;
+  project: string;
 }
 
 export async function fetchMe(): Promise<MeResponse> {
   try {
-    const r = await fetch("/api/me", { credentials: "same-origin" });
-    if (!r.ok) return { configured: false, user: null };
-    return (await r.json()) as MeResponse;
+    const r = await fetch("/api/me", { signal: AbortSignal.timeout(8000) });
+    if (r.ok && r.headers.get("content-type")?.includes("application/json")) {
+      const me = await r.json();
+      if (Array.isArray(me.providers)) return me;
+    }
   } catch {
-    return { configured: false, user: null };
+    /* offline guest */
   }
+  return { providers: [], user: null };
 }
 
-export type GalleryResponse = { ok: true; gallery: unknown | null; revision?: string } | { ok: false };
+export function metric(
+  account: string,
+  event: { kind: "export"; format: Format } | { kind: "error"; detail: "network" | "export" },
+) {
+  if (!account) return;
+  // Never transmit project content, filenames or exception strings.
+  void fetch("/api/events", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-account": account },
+    body: JSON.stringify(event),
+    keepalive: true,
+  }).catch(() => {});
+}
 
-export async function fetchGallery(): Promise<GalleryResponse> {
+export async function request<T>(
+  account: string,
+  path: string,
+  method = "GET",
+  data?: unknown,
+  revision?: string,
+): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    headers: {
+      "x-account": account,
+      ...(data ? { "content-type": "application/json" } : {}),
+      ...(revision ? { "x-gallery-revision": revision } : {}),
+    },
+    body: data ? JSON.stringify(data) : undefined,
+    signal: AbortSignal.timeout(15000),
+  }).catch((e) => {
+    if (path.startsWith("/api/projects")) metric(account, { kind: "error", detail: "network" });
+    throw e;
+  });
+  if (!response.ok) {
+    if (response.status === 409) throw new Error("conflict");
+    if ([401, 403].includes(response.status)) {
+      if (path.startsWith("/api/projects")) window.dispatchEvent(new Event("gg-session-changed"));
+      throw new Error("Session changed. Reload to reconnect.");
+    }
+    throw new Error("Could not update your library. Please try again.");
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+export const listProjects = (account: string) => request<ProjectInfo[]>(account, "/api/projects");
+export const createProject = (account: string, name: string, document: LabDocument) =>
+  request<{ id: string }>(account, "/api/projects", "POST", { name, document });
+
+export type GalleryResponse = { ok: true; gallery: unknown; revision: string } | { ok: false };
+
+export async function fetchGallery({ account, project }: Target): Promise<GalleryResponse> {
   try {
-    const r = await fetch("/api/gallery", { credentials: "same-origin" });
-    if (!r.ok) return { ok: false };
-    const d = await r.json();
-    if (!d || !("gallery" in d)) return { ok: false };
-    return { ok: true, gallery: d.gallery, revision: d.revision };
+    const data = await request<{ gallery: unknown; revision: string }>(account, "/api/projects/" + project);
+    return { ok: true, ...data };
   } catch {
     return { ok: false };
   }
 }
 
 export async function saveGallery(
-  doc: unknown,
-  revision?: string,
-): Promise<boolean | { revision: string } | "conflict"> {
+  document: LabDocument,
+  revision: string | undefined,
+  { account, project }: Target,
+): Promise<{ revision: string } | false | "conflict"> {
   try {
-    const r = await fetch("/api/gallery", {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(revision ? { "x-gallery-revision": revision } : {}),
-      },
-      body: JSON.stringify(doc),
-    });
-    if (r.status === 409) return "conflict";
-    return r.ok ? await r.json() : false;
-  } catch {
-    return false;
-  }
-}
-
-export async function logout(): Promise<void> {
-  try {
-    await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
-  } catch {
-    /* ignore */
+    return await request<{ revision: string }>(
+      account,
+      "/api/projects/" + project,
+      "PUT",
+      { document },
+      revision,
+    );
+  } catch (e) {
+    return e instanceof Error && e.message === "conflict" ? "conflict" : false;
   }
 }

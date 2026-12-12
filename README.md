@@ -1,4 +1,4 @@
-# Generative Glyphs · Type Lab 1.0
+# Generative Glyphs · Type Lab 1.2
 
 A browser studio for exploring a letterform, breeding variants and exporting artwork or an entire alphabet. Start with a glyph, lock a few parameters, then save two variations and mix them. Rendering and file generation run locally.
 
@@ -15,6 +15,14 @@ A browser studio for exploring a letterform, breeding variants and exporting art
 5. Open **Alphabet**, choose Noto Serif Variable for full Latin and Russian coverage, adjust individual characters and download the complete ZIP.
 
 ![Alphabet workspace with the Noto Serif example](docs/images/alphabet.png)
+
+## My Projects
+
+Open **My Projects** under the studio name. Guest projects stay in this browser. Sign in with Google or GitHub for a cloud library and select the copy checkbox to bring your current guest project along. To use both providers for one library, connect the second provider from **Account settings** before using it separately. The settings menu also downloads a ZIP containing your profile and project JSON files. Uploaded fonts remain local.
+
+## Admin Panel
+
+Administrators can open **Admin Panel** from the avatar menu or visit `/admin`. The panel shows aggregated activity, project and export counts, account moderation, error summaries and an audit log. It does not expose the contents of other users’ projects. Guests do not send analytics events. See [deployment](docs/deployment.md) for roles and migrations.
 
 ## Output
 
@@ -41,7 +49,7 @@ npx playwright install
 npm run dev
 ```
 
-The Vite server runs the local studio. Run `npm run dev:worker` for the built SPA and a local Worker with its own KV. OAuth is optional.
+The Vite server runs the local studio. Run `npm run dev:worker` for the built SPA and a local Worker with its own KV and D1. Run `npx wrangler d1 migrations apply DB --local -c wrangler.dev.jsonc` before using local sign-in. OAuth is optional.
 
 ```sh
 npm test

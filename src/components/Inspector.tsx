@@ -16,10 +16,13 @@ export function Range({ app, k }: { app: App; k: ParamKey }) {
     locked = s.locks.includes(k);
   const label = k === "maxwarp" ? "Warp" : k[0].toUpperCase() + k.slice(1);
   const [text, setText] = useState<string | null>(null);
-  const change = (n: number) => app.patch({ params: { ...s.params, [k]: clamp(n) }, playing: false });
+  const change = (n: number) => {
+    if (!locked) app.patch({ params: { ...s.params, [k]: clamp(n) }, playing: false });
+  };
   return (
     <div
       className={css.range}
+      title={locked ? "Unlock to edit" : undefined}
       onDoubleClick={(e) => {
         if (!(e.target as Element).closest("button")) change(DEFAULT_PARAMS[k]);
       }}
@@ -27,6 +30,7 @@ export function Range({ app, k }: { app: App; k: ParamKey }) {
       <label htmlFor={"gene-" + k}>{label}</label>
       <input
         aria-label={label + " value"}
+        disabled={locked}
         type="number"
         step=".01"
         min="0"
@@ -42,7 +46,8 @@ export function Range({ app, k }: { app: App; k: ParamKey }) {
         }}
       />
       <button
-        title={(locked ? "Unlock " : "Lock ") + label}
+        title={locked ? "Unlock to edit" : "Lock " + label}
+        aria-label={(locked ? "Unlock " : "Lock ") + label}
         aria-pressed={locked}
         onClick={() => app.patch({ locks: locked ? s.locks.filter((x) => x !== k) : [...s.locks, k] })}
       >
@@ -53,6 +58,7 @@ export function Range({ app, k }: { app: App; k: ParamKey }) {
       </button>
       <input
         id={"gene-" + k}
+        disabled={locked}
         type="range"
         min="0"
         max="1"
