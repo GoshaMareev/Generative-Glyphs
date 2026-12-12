@@ -1,3 +1,4 @@
+import { service, controls, fonts, versions, preferences } from "./library";
 import { admin, recordActivity, track, issue } from "./admin";
 import { auth, providers, session } from "./oauth";
 import { error, json, projects, type Env } from "./projects";
@@ -36,7 +37,15 @@ export default {
       ) {
         await recordActivity(env.DB, user.id).catch(() => console.error("Activity unavailable"));
       }
+      const settings = await service(env.DB);
+      const paused = settings?.maintenance && user?.role !== "admin";
       if (path === "/api/me" && req.method === "GET") {
+        if (paused)
+          return json({
+            providers: [],
+            user: null,
+            announcement: "Cloud maintenance. Guest mode is available. " + settings.announcement,
+          });
         const list = providers(env);
         const linked = user
           ? (
@@ -45,15 +54,27 @@ export default {
                 .all<{ provider: string }>()
             ).results.map((row) => row.provider)
           : [];
-        return json({ configured: !!list.length, providers: list, user: user ? { ...user, linked } : null });
+        return json({
+          announcement: settings?.announcement,
+          configured: !!list.length,
+          providers: list,
+          user: user ? { ...user, linked } : null,
+        });
       }
+      if (paused) return error(503, "maintenance");
       if (!user) return error(401, "unauthorized");
       // Another tab may have switched accounts while this one was editing.
       if (req.headers.get("x-account") !== user.id) return error(403, "account_changed");
       if (path.startsWith("/api/admin/")) {
         if (user.role !== "admin") return error(403, "admin_required");
+        if (path === "/api/admin/settings") return await controls(req, env.DB, user.id);
         return await admin(req, env.DB, url, user.id);
       }
+      if (path === "/api/preferences") return await preferences(req, env.DB, user.id);
+      const font = path.match(/^\/api\/fonts(?:\/(local-[a-f0-9]{64}))?$/);
+      if (font) return await fonts(req, env, user.id, font[1]);
+      const history = path.match(/^\/api\/projects\/([a-f0-9-]{36})\/versions(?:\/(\d+))?$/);
+      if (history) return await versions(req, env.DB, user.id, history[1], history[2]);
       if (path === "/api/events") return await track(req, env.DB);
       if (path === "/api/me" && req.method === "PATCH") {
         const body = await (req.json() as Promise<{ name?: unknown }>).catch(() => null);
@@ -69,6 +90,11 @@ export default {
         )
           .bind(user.id)
           .first<string>("subject");
+        const files = (
+          await env.DB.prepare("SELECT id FROM fonts WHERE owner=?").bind(user.id).all<{ id: string }>()
+        ).results;
+        if (files.length && !env.FONTS) return error(503, "unavailable");
+        for (const file of files) await env.FONTS!.delete(user.id + "/" + file.id);
         if (legacy) await env.GG_KV.delete("gallery:" + legacy);
         await env.DB.prepare("DELETE FROM accounts WHERE id=?").bind(user.id).run();
         return json({ ok: true });

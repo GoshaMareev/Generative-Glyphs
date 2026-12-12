@@ -141,6 +141,8 @@ export async function signIn(env: Env, provider: Provider, identity: Identity, l
     return redirect("blocked");
   const batch = [];
   if (!known) {
+    if (!linkOwner && (await db.prepare("SELECT 1 FROM service WHERE registration=0").first()))
+      return redirect("closed");
     if (
       linkOwner &&
       (await db

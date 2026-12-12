@@ -274,3 +274,22 @@
     justify-content: flex-end;
   }
 }
+.tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.tabs button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--panel);
+}
+.meta small,
+.line strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.grid canvas {
+  max-width: 100%;
+}

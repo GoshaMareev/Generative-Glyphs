@@ -31,12 +31,20 @@ export function createGuest(name: string, doc: LabDocument) {
   }
   return id;
 }
+export function guestMeta(id: string, data: Pick<ProjectInfo, "folder" | "tags" | "trashed">) {
+  localStorage.setItem(
+    "gg.meta." + id,
+    JSON.stringify({ ...JSON.parse(readLocal("gg.meta." + id) || "{}"), ...data }),
+  );
+}
 export function deleteGuest(id: string) {
+  localStorage.removeItem("gg.meta." + id);
+  localStorage.removeItem("gg.versions." + id);
   localStorage.removeItem(keyFor(id));
   localStorage.removeItem(titles + id);
   localStorage.removeItem("gg.updated." + id);
 }
-export function guestList(): ProjectInfo[] {
+export function guestList(trash = false): ProjectInfo[] {
   const ids = new Set<string>();
   if (readLocal(SAVE_KEY)) ids.add("default");
   for (let i = 0; i < localStorage.length; i++) {
@@ -45,8 +53,9 @@ export function guestList(): ProjectInfo[] {
   }
   return Array.from(ids).flatMap((id) => {
     const doc = parseDocument(readLocal(keyFor(id)));
-    return doc
-      ? [{ id, name: title(id), updated: Number(readLocal("gg.updated." + id)) || 0, preview: doc }]
+    const meta = JSON.parse(readLocal("gg.meta." + id) || "{}");
+    return doc && !!meta.trashed === trash
+      ? [{ ...meta, id, name: title(id), updated: Number(readLocal("gg.updated." + id)) || 0, preview: doc }]
       : [];
   });
 }
@@ -57,6 +66,7 @@ export interface Workspace extends MeResponse {
   notice?: string;
 }
 const messages: Record<string, string> = {
+  closed: "New registrations are paused.",
   blocked: "Access to this account has been suspended. Guest projects are still available.",
   denied: "Sign-in cancelled. Your projects are unchanged.",
   unconfigured: "This sign-in method is unavailable.",
@@ -98,6 +108,12 @@ export async function openWorkspace(): Promise<Workspace> {
     project = "default";
     name = title(project);
   }
+  if (!owner && JSON.parse(readLocal("gg.meta." + project) || "{}").trashed) {
+    const next = guestList()[0];
+    project = next?.id || createGuest("Untitled", fresh());
+    name = title(project);
+  }
+  notice = [notice, me.announcement].filter(Boolean).join(" ");
   remember(project, owner);
   return { ...me, project, name, notice };
 }

@@ -16,6 +16,7 @@ function fixture() {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync("migrations/0001_accounts.sql", "utf8"));
   db.exec(readFileSync("migrations/0002_admin.sql", "utf8"));
+  db.exec(readFileSync("migrations/0003_library.sql", "utf8"));
   const data = new Map<string, string>();
   // Run the actual migration and prepared SQL against SQLite.
   const DB = {
@@ -293,4 +294,41 @@ it("reports aggregates only and separates downloads, conflicts and errors", asyn
     ]),
   );
   expect(JSON.stringify(summary)).not.toMatch(/secret-project|PRIVAT|preview|document|digest/);
+});
+it("keeps checkpoints and trash private and requires matching revisions for purge", async () => {
+  const { login } = fixture(),
+    a = await login(),
+    b = await login("13");
+  const { id } = await (await a.call("/api/projects", "POST", { name: "Draft", document: doc })).json();
+  const path = "/api/projects/" + id;
+  expect((await a.call(path, "PATCH", { folder: "Type", tags: "serif" })).ok).toBe(true);
+  expect((await a.call(path, "PUT", { document: { ...doc, char: "Z" } }, "1")).ok).toBe(true);
+  expect((await b.call(path + "/versions/1")).status).toBe(404);
+  expect(await (await a.call(path + "/versions/1")).json()).toEqual(doc);
+  expect((await a.call(path, "DELETE", undefined, "2")).ok).toBe(true);
+  expect((await a.call(path)).status).toBe(404);
+  expect(await (await a.call("/api/projects?trash=1")).json()).toMatchObject([
+    { folder: "Type", tags: "serif" },
+  ]);
+  expect((await b.call(path, "PATCH", { restore: true })).status).toBe(404);
+  expect((await a.call(path, "PATCH", { restore: true })).ok).toBe(true);
+  expect((await a.call(path + "?purge=1", "DELETE", undefined, "4")).status).toBe(409);
+  expect((await a.call(path, "DELETE", undefined, "4")).ok).toBe(true);
+  expect((await a.call(path + "?purge=1", "DELETE", undefined, "5")).ok).toBe(true);
+});
+it("limits system controls to admins and keeps guest access during maintenance", async () => {
+  const { login, db, env, api } = fixture(),
+    a = await login(),
+    b = await login("13");
+  db.prepare("UPDATE accounts SET role='admin' WHERE id=?").run(a.user.id);
+  const path = "/api/admin/settings",
+    opts = { announcement: "Paused", maintenance: true, registration: false };
+  expect((await b.call(path, "PUT", opts)).status).toBe(403);
+  expect((await a.call(path, "PUT", opts)).ok).toBe(true);
+  expect((await b.call("/api/projects")).status).toBe(503);
+  expect(await (await api("/api/me", b.cookie)).json()).toMatchObject({ user: null });
+  expect((await a.call("/api/projects")).ok).toBe(true);
+  expect((await signIn(env, "google", { ...example, subject: "77" })).headers.get("location")).toContain(
+    "closed",
+  );
 });

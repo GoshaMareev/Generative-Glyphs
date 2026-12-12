@@ -1,7 +1,7 @@
 {
   "name": "generative-glyphs",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -48,5 +48,6 @@
   },
   "engines": {
     "node": "24.x"
-  }
+  },
+  "license": "MIT"
 }

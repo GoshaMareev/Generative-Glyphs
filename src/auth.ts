@@ -13,10 +13,14 @@ export interface GGUser {
 }
 
 export interface MeResponse {
+  announcement?: string;
   providers: Provider[];
   user: GGUser | null;
 }
 export interface ProjectInfo {
+  folder?: string;
+  tags?: string;
+  trashed?: number;
   id: string;
   name: string;
   updated: number;

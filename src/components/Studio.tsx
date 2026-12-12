@@ -1,5 +1,7 @@
 import { Alphabet } from "./Alphabet";
-import { savedFonts, upload, type FontReference } from "../engine/fonts";
+import { request } from "../auth";
+import { preferences } from "../state/preferences";
+import { cloudFace, savedFonts, upload, type FontReference } from "../engine/fonts";
 import { Timeline } from "./Timeline";
 import { Project, Variations } from "./Evolution";
 import { useReducer, useRef, useEffect, useState, type ReactNode } from "react";
@@ -149,21 +151,40 @@ export function Studio({ app }: { app: App }) {
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let live = true;
-    void savedFonts()
-      .then((list) => {
-        if (live) {
-          setFonts(list);
-          resetCache();
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (live) setReady(true);
-      });
+    const owner = app.target.account;
+    if (!app.state.sharing)
+      void preferences(owner)
+        .then((p) => {
+          if (live) app.patch({ frozen: !!p.freeze || app.state.frozen, exportRes: p.res || "1k" });
+        })
+        .catch(() => {});
+    const refresh = () =>
+      void savedFonts()
+        .then(async (list) => {
+          if (!owner) return list;
+          const remote = await request<FontReference[]>(owner, "/api/fonts").catch(() => []);
+          const loaded = await Promise.allSettled(
+            remote.filter((f) => !list.some((x) => x.id === f.id)).map((f) => cloudFace(owner, f)),
+          );
+          return [...list, ...loaded.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))];
+        })
+        .then((list) => {
+          if (live) {
+            setFonts(list);
+            resetCache();
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (live) setReady(true);
+        });
+    refresh();
+    window.addEventListener("gg-fonts", refresh);
     return () => {
       live = false;
+      window.removeEventListener("gg-fonts", refresh);
     };
-  }, []);
+  }, [app]);
   const missing = ready && s.font.startsWith("local-") && !fonts.some((f) => f.id === s.font);
   async function addFont(f: File) {
     try {

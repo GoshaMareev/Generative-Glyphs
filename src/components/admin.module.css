@@ -641,3 +641,14 @@
     padding-inline: 5px;
   }
 }
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.controls input[placeholder] {
+  min-width: 0;
+  flex: 1;
+}
