@@ -8,3 +8,8 @@ coverage
 
 # Cloudflare Wrangler
 .wrangler
+.dev.vars*
+.env.*
+test-results/
+playwright-report/
+wrangler.preview.json

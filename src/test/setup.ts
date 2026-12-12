@@ -3,12 +3,12 @@ import { vi } from "vitest";
 
 Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
   configurable: true,
-  value: vi.fn(() => null)
+  value: vi.fn(() => null),
 });
 
 Object.defineProperty(HTMLCanvasElement.prototype, "toDataURL", {
   configurable: true,
-  value: vi.fn(() => "data:image/png;base64,test")
+  value: vi.fn(() => "data:image/png;base64,test"),
 });
 
 const storage = new Map<string, string>();
@@ -24,10 +24,10 @@ const localStorageMock: Storage = {
   }),
   setItem: vi.fn((key: string, value: string) => {
     storage.set(key, value);
-  })
+  }),
 };
 
 Object.defineProperty(window, "localStorage", {
   configurable: true,
-  value: localStorageMock
+  value: localStorageMock,
 });

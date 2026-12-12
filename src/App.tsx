@@ -32,7 +32,15 @@ import {
   THEMES,
 } from "./glyph-core";
 
-import { FONTS, LabDocument, MAX_NODES, normalizeDocument, parseDocument, parseSharedGlyph, SAVE_KEY } from "./lab-document";
+import {
+  FONTS,
+  LabDocument,
+  MAX_NODES,
+  normalizeDocument,
+  parseDocument,
+  parseSharedGlyph,
+  SAVE_KEY,
+} from "./lab-document";
 import { EXPORT_SIZES, exportFilename } from "./export-settings";
 
 interface State {
@@ -141,7 +149,9 @@ export default class App extends React.Component<{}, State> {
   _cloudQueue: Promise<void> = Promise.resolve();
   _mounted = false;
   _onPageHide = () => this.persistLocal();
-  _onVisibility = () => { if (document.visibilityState === "hidden") this.persistLocal(); };
+  _onVisibility = () => {
+    if (document.visibilityState === "hidden") this.persistLocal();
+  };
   _cancelRecording: (() => void) | null = null;
 
   constructor(props: {}) {
@@ -198,7 +208,8 @@ export default class App extends React.Component<{}, State> {
       if (localStorage.getItem("gg.onboarded")) state.onboard = false;
     } catch (e) {}
     try {
-      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) state.frozen = true;
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+        state.frozen = true;
     } catch (e) {}
     this.state = state;
   }
@@ -321,13 +332,21 @@ export default class App extends React.Component<{}, State> {
     const openedShare = this._openedShare;
     const me = await fetchMe();
     if (!this._mounted) return;
-    await new Promise<void>(resolve => this.setState({ authConfigured: me.configured, user: me.user }, resolve));
+    await new Promise<void>((resolve) =>
+      this.setState({ authConfigured: me.configured, user: me.user }, resolve),
+    );
     if (!me.user) return;
     const response = await fetchGallery();
     if (!this._mounted || this.state.user?.login !== me.user.login) return;
-    if (!response.ok) { this.setState({ cloud: "error" }); return; }
+    if (!response.ok) {
+      this.setState({ cloud: "error" });
+      return;
+    }
     const cloud = normalizeDocument(response.gallery);
-    if (response.gallery !== null && !cloud) { this.setState({ cloud: "error" }); return; }
+    if (response.gallery !== null && !cloud) {
+      this.setState({ cloud: "error" });
+      return;
+    }
     this._cloudLoaded = true;
     // An edit made during login/loading, or an opened share, wins locally.
     if (cloud && !openedShare && JSON.stringify(this.currentDoc()) === atStart) {
@@ -341,9 +360,16 @@ export default class App extends React.Component<{}, State> {
     const s = this.state;
     return {
       schemaVersion: 1,
-      nodes: s.nodes, activeId: s.activeId, mateId: s.mateId,
-      char: s.char, mode: s.mode, params: s.params, mut: s.mut,
-      theme: s.theme, palette: s.palette, font: s.font,
+      nodes: s.nodes,
+      activeId: s.activeId,
+      mateId: s.mateId,
+      char: s.char,
+      mode: s.mode,
+      params: s.params,
+      mut: s.mut,
+      theme: s.theme,
+      palette: s.palette,
+      font: s.font,
     };
   }
 
@@ -351,7 +377,7 @@ export default class App extends React.Component<{}, State> {
     const d = normalizeDocument(doc);
     if (!d) return;
     let mx = 6;
-    d.nodes.forEach(n => {
+    d.nodes.forEach((n) => {
       const k = parseInt(n.id.replace(/[^0-9]/g, ""), 10);
       if (Number.isSafeInteger(k) && k < Number.MAX_SAFE_INTEGER) mx = Math.max(mx, k);
     });
@@ -455,7 +481,11 @@ export default class App extends React.Component<{}, State> {
   }
 
   loadSaved(): LabDocument | null {
-    try { return parseDocument(localStorage.getItem(SAVE_KEY)); } catch { return null; }
+    try {
+      return parseDocument(localStorage.getItem(SAVE_KEY));
+    } catch {
+      return null;
+    }
   }
 
   snapshot(): LabDocument {
@@ -531,7 +561,9 @@ export default class App extends React.Component<{}, State> {
   paintTree() {
     if (this.state.view !== "lab" || !this.root.current) return;
     const sig =
-      this.state.nodes.map((n) => n.id + n.char + n.mode + (n.label || "")).join("|") + "|" + this.state.theme;
+      this.state.nodes.map((n) => n.id + n.char + n.mode + (n.label || "")).join("|") +
+      "|" +
+      this.state.theme;
     if (sig === this._treeSig) return;
     this._treeSig = sig;
     const th = this.themes[this.state.theme];
@@ -642,9 +674,22 @@ export default class App extends React.Component<{}, State> {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const th = this.themes[this.state.theme];
-    const bg = this.state.exportBg || this.state.exportFormat === "jpg" ? th.bg
-      : ["gif", "webm"].includes(this.state.exportFormat) ? th.stage : null;
-    this.renderFrame(ctx, Math.min(w, h), this.state.mode, this.state.params, this.state.char, this.state.theme, t, bg);
+    const bg =
+      this.state.exportBg || this.state.exportFormat === "jpg"
+        ? th.bg
+        : ["gif", "webm"].includes(this.state.exportFormat)
+          ? th.stage
+          : null;
+    this.renderFrame(
+      ctx,
+      Math.min(w, h),
+      this.state.mode,
+      this.state.params,
+      this.state.char,
+      this.state.theme,
+      t,
+      bg,
+    );
   }
 
   exportNow() {
@@ -663,12 +708,16 @@ export default class App extends React.Component<{}, State> {
     this.setState({ exporting: true, notice: "" });
     try {
       this.renderFrame(ctx, size, doc.mode, doc.params, doc.char, doc.theme, this.t, bg, doc);
-      off.toBlob(blob => {
-        if (!this._mounted) return;
-        this.setState({ exporting: false });
-        if (blob) this.downloadBlob(blob, filename);
-        else this.setState({ notice: "Image export failed. Try a smaller resolution." });
-      }, format === "jpg" ? "image/jpeg" : "image/png", 0.92);
+      off.toBlob(
+        (blob) => {
+          if (!this._mounted) return;
+          this.setState({ exporting: false });
+          if (blob) this.downloadBlob(blob, filename);
+          else this.setState({ notice: "Image export failed. Try a smaller resolution." });
+        },
+        format === "jpg" ? "image/jpeg" : "image/png",
+        0.92,
+      );
     } catch {
       this.setState({ exporting: false, notice: "Image export failed. Try a smaller resolution." });
     }
@@ -697,7 +746,11 @@ export default class App extends React.Component<{}, State> {
     appearance = { font: this.state.font, palette: this.state.palette },
   ) {
     const base = this.themes[theme];
-    const th = { ...base, glyphInk: appearance.palette.ink || base.glyphInk, glyphAccent: appearance.palette.accent || base.glyphAccent };
+    const th = {
+      ...base,
+      glyphInk: appearance.palette.ink || base.glyphInk,
+      glyphAccent: appearance.palette.accent || base.glyphAccent,
+    };
     ctx.clearRect(0, 0, size, size);
     if (bgColor) {
       ctx.fillStyle = bgColor;
@@ -746,7 +799,10 @@ export default class App extends React.Component<{}, State> {
       }
       return o;
     };
-    let pal = [bg].concat(ramp(bg, ink, 15)).concat(ramp(bg, acc, 10)).concat(ramp(ink, acc, 6));
+    const pal = [bg]
+      .concat(ramp(bg, ink, 15))
+      .concat(ramp(bg, acc, 10))
+      .concat(ramp(ink, acc, 6));
     while (pal.length < 32) pal.push([0, 0, 0]);
     return pal.slice(0, 32);
   }
@@ -865,7 +921,16 @@ export default class App extends React.Component<{}, State> {
     const cache = new Int16Array(32768).fill(-1);
     const idxFrames: Uint8Array[] = [];
     for (let f = 0; f < frames; f++) {
-      this.renderFrame(ctx, size, this.state.mode, this.state.params, this.state.char, this.state.theme, f * dt, bg);
+      this.renderFrame(
+        ctx,
+        size,
+        this.state.mode,
+        this.state.params,
+        this.state.char,
+        this.state.theme,
+        f * dt,
+        bg,
+      );
       const data = ctx.getImageData(0, 0, size, size).data;
       const idx = new Uint8Array(size * size);
       for (let i = 0, p = 0; i < data.length; i += 4, p++) {
@@ -902,14 +967,14 @@ export default class App extends React.Component<{}, State> {
     };
     if (!window.MediaRecorder || !off.captureStream) return fallback();
     const candidates = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
-    const mime = candidates.find(type => MediaRecorder.isTypeSupported(type));
+    const mime = candidates.find((type) => MediaRecorder.isTypeSupported(type));
     let stream: MediaStream | undefined;
     let rec: MediaRecorder;
     try {
       stream = off.captureStream(30);
       rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
     } catch {
-      stream?.getTracks().forEach(track => track.stop());
+      stream?.getTracks().forEach((track) => track.stop());
       return fallback();
     }
     const actualMime = rec.mimeType || mime || "video/webm";
@@ -922,7 +987,7 @@ export default class App extends React.Component<{}, State> {
       if (cleaned) return;
       cleaned = true;
       if (frame !== null) cancelAnimationFrame(frame);
-      stream?.getTracks().forEach(track => track.stop());
+      stream?.getTracks().forEach((track) => track.stop());
       this._cancelRecording = null;
     };
     this._cancelRecording = () => {
@@ -930,12 +995,15 @@ export default class App extends React.Component<{}, State> {
       if (rec.state !== "inactive") rec.stop();
       cleanup();
     };
-    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
     rec.onerror = () => {
       cancelled = true;
       cleanup();
       if (rec.state !== "inactive") rec.stop();
-      if (this._mounted) this.setState({ exporting: false, notice: "Video recording failed. Try GIF instead." });
+      if (this._mounted)
+        this.setState({ exporting: false, notice: "Video recording failed. Try GIF instead." });
     };
     rec.onstop = () => {
       cleanup();
@@ -945,8 +1013,12 @@ export default class App extends React.Component<{}, State> {
         this.setState({ notice: "Video recording produced no frames. Try GIF instead." });
         return;
       }
-      this.downloadBlob(new Blob(chunks, { type: actualMime }), exportFilename(seedFrom(doc.char, doc.params), ext, ""));
-      if (ext === "mp4") this.setState({ notice: "This browser recorded MP4. Your download uses the .mp4 extension." });
+      this.downloadBlob(
+        new Blob(chunks, { type: actualMime }),
+        exportFilename(seedFrom(doc.char, doc.params), ext, ""),
+      );
+      if (ext === "mp4")
+        this.setState({ notice: "This browser recorded MP4. Your download uses the .mp4 extension." });
     };
     const th = this.themes[doc.theme];
     const bg = this.state.exportBg ? th.bg : th.stage;
@@ -955,8 +1027,17 @@ export default class App extends React.Component<{}, State> {
     const loop = () => {
       const elapsed = (performance.now() - start) / 1000;
       try {
-        this.renderFrame(ctx, size, doc.mode, doc.params, doc.char, doc.theme,
-          phase + elapsed * (0.15 + doc.params.speed * 1.5), bg, doc);
+        this.renderFrame(
+          ctx,
+          size,
+          doc.mode,
+          doc.params,
+          doc.char,
+          doc.theme,
+          phase + elapsed * (0.15 + doc.params.speed * 1.5),
+          bg,
+          doc,
+        );
         if (elapsed < 3) frame = requestAnimationFrame(loop);
         else rec.stop();
       } catch {
@@ -964,7 +1045,10 @@ export default class App extends React.Component<{}, State> {
       }
     };
     this.setState({ exporting: true, notice: "" });
-    try { rec.start(); loop(); } catch {
+    try {
+      rec.start();
+      loop();
+    } catch {
       cancelled = true;
       cleanup();
       this.setState({ exporting: false, notice: "Video recording failed. Try GIF instead." });
@@ -1047,7 +1131,7 @@ export default class App extends React.Component<{}, State> {
     };
     const j = JSON.stringify(cfg);
     const OPEN = "<scr" + "ipt>",
-      CLOSE = "<\/scr" + "ipt>";
+      CLOSE = "</scr" + "ipt>";
     return (
       '<div style="width:280px;height:280px">\n' +
       '<canvas id="gg-glyph" width="560" height="560" style="width:100%;height:100%;display:block"></canvas>\n' +
@@ -1060,7 +1144,7 @@ export default class App extends React.Component<{}, State> {
       'var cv=document.getElementById("gg-glyph"),x=cv.getContext("2d"),W=cv.width,H=cv.height,S=320;\n' +
       'var mc=document.createElement("canvas");mc.width=mc.height=S;var mx=mc.getContext("2d"),MD;\n' +
       'function mask(){mx.clearRect(0,0,S,S);mx.fillStyle="#000";mx.textAlign="center";mx.textBaseline="middle";mx.font="700 240px \'Instrument Serif\',Georgia,serif";mx.fillText(C.char,S/2,S/2+12);MD=mx.getImageData(0,0,S,S).data;}\n' +
-      'mask();if(document.fonts&&document.fonts.load){document.fonts.load("700 240px \'Instrument Serif\'").then(mask);}\n' +
+      "mask();if(document.fonts&&document.fonts.load){document.fonts.load(\"700 240px 'Instrument Serif'\").then(mask);}\n" +
       "function smp(u,v){if(u<0||u>1||v<0||v>1)return 0;var ix=Math.min(S-1,Math.max(0,u*S|0)),iy=Math.min(S-1,Math.max(0,v*S|0));return MD[(iy*S+ix)*4+3];}\n" +
       "function fd(t){return t*t*(3-2*t);}function lp(a,b,t){return a+(b-a)*t;}function hs(i,j){var n=Math.sin(i*127.1+j*311.7)*43758.5453;return n-Math.floor(n);}\n" +
       "function vn(x,y){var ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,a=hs(ix,iy),b=hs(ix+1,iy),c=hs(ix,iy+1),d=hs(ix+1,iy+1),ux=fd(fx),uy=fd(fy);return lp(lp(a,b,ux),lp(c,d,ux),uy);}\n" +
@@ -1210,7 +1294,10 @@ export default class App extends React.Component<{}, State> {
         const cp = this.cursor(x, y);
         x += cp[0];
         y += cp[1];
-        const rad = Math.max(0.5, (a / 255) * (0.7 + p.weight * 2.5) * (0.7 + p.spikes * 1.6 * (0.5 + Math.abs(n - 0.5))));
+        const rad = Math.max(
+          0.5,
+          (a / 255) * (0.7 + p.weight * 2.5) * (0.7 + p.spikes * 1.6 * (0.5 + Math.abs(n - 0.5))),
+        );
         ctx.beginPath();
         ctx.fillStyle = n > 0.82 ? th.glyphAccent : th.glyphInk;
         ctx.globalAlpha = 0.3 + (a / 255) * (0.35 + p.contrast * 0.5);
@@ -1354,7 +1441,10 @@ export default class App extends React.Component<{}, State> {
   }
 
   setChar(char: string) {
-    const ch = Array.from(char || "").slice(0, 6).join("") || "?";
+    const ch =
+      Array.from(char || "")
+        .slice(0, 6)
+        .join("") || "?";
     this.setState({ char: ch });
   }
 
@@ -1414,42 +1504,62 @@ export default class App extends React.Component<{}, State> {
       this.setState({ notice: "Lineage limit reached (400 nodes). Delete a branch to continue." });
       return;
     }
-    this.setState((s) => {
-      const A = s.nodes.find((n) => n.id === s.activeId);
-      if (kind === "breed" && (!A || !s.mateId || s.mateId === A.id)) return null;
-      let id: string;
-      do {
-        id = "n" + this.nid;
-        this.nid = this.nid >= Number.MAX_SAFE_INTEGER ? 1 : this.nid + 1;
-      } while (s.nodes.some(n => n.id === id));
-      let node: GNode;
-      if (kind === "fork")
-        node = { id, char: s.char, kind: "fork", parent: A?.id ?? null, parent2: null, mode: s.mode, params: { ...s.params } };
-      else if (kind === "breed") {
-        const mate = s.nodes.find((n) => n.id === s.mateId);
-        if (!A || !mate || mate.id === A.id) return {} as any;
-        node = {
-          id,
-          char: s.char,
-          kind: "breed",
-          parent: A?.id ?? null,
-          parent2: mate.id,
-          mode: s.mode,
-          params: blend(s.params, mate.params),
+    this.setState(
+      (s) => {
+        const A = s.nodes.find((n) => n.id === s.activeId);
+        if (kind === "breed" && (!A || !s.mateId || s.mateId === A.id)) return null;
+        let id: string;
+        do {
+          id = "n" + this.nid;
+          this.nid = this.nid >= Number.MAX_SAFE_INTEGER ? 1 : this.nid + 1;
+        } while (s.nodes.some((n) => n.id === id));
+        let node: GNode;
+        if (kind === "fork")
+          node = {
+            id,
+            char: s.char,
+            kind: "fork",
+            parent: A?.id ?? null,
+            parent2: null,
+            mode: s.mode,
+            params: { ...s.params },
+          };
+        else if (kind === "breed") {
+          const mate = s.nodes.find((n) => n.id === s.mateId);
+          if (!A || !mate || mate.id === A.id) return {} as any;
+          node = {
+            id,
+            char: s.char,
+            kind: "breed",
+            parent: A?.id ?? null,
+            parent2: mate.id,
+            mode: s.mode,
+            params: blend(s.params, mate.params),
+          };
+        } else {
+          node = {
+            id,
+            char: s.char,
+            kind: s.mut === "random" ? "mutate" : s.mut,
+            parent: A?.id ?? null,
+            parent2: null,
+            mode: s.mode,
+            params: applyMutation(s.params, s.mut),
+          };
+        }
+        return {
+          nodes: [...s.nodes, node],
+          activeId: id,
+          char: node.char,
+          mode: node.mode,
+          params: { ...node.params },
         };
-      } else {
-        node = {
-          id,
-          char: s.char,
-          kind: s.mut === "random" ? "mutate" : s.mut,
-          parent: A?.id ?? null,
-          parent2: null,
-          mode: s.mode,
-          params: applyMutation(s.params, s.mut),
-        };
-      }
-      return { nodes: [...s.nodes, node], activeId: id, char: node.char, mode: node.mode, params: { ...node.params } };
-    }, () => { this.flushHistory(); this.forceUpdate(); });
+      },
+      () => {
+        this.flushHistory();
+        this.forceUpdate();
+      },
+    );
   }
 
   deleteNode(id: string) {
@@ -1462,11 +1572,19 @@ export default class App extends React.Component<{}, State> {
       if (!remaining.length) return {} as any;
       let activeId = s.activeId;
       if (activeId && desc.has(activeId))
-        activeId = target.parent && remaining.some((n) => n.id === target.parent) ? target.parent : remaining[0].id;
+        activeId =
+          target.parent && remaining.some((n) => n.id === target.parent) ? target.parent : remaining[0].id;
       const an = remaining.find((n) => n.id === activeId) || remaining[0];
       const mateId = s.mateId && desc.has(s.mateId) ? null : s.mateId;
       if (s.activeId === null) return { nodes: remaining, mateId };
-      return { nodes: remaining, activeId: an.id, mateId, char: an.char, mode: an.mode, params: { ...an.params } };
+      return {
+        nodes: remaining,
+        activeId: an.id,
+        mateId,
+        char: an.char,
+        mode: an.mode,
+        params: { ...an.params },
+      };
     });
   }
 
@@ -1671,7 +1789,8 @@ export default class App extends React.Component<{}, State> {
     const rowStyle = () =>
       "display:grid;grid-template-columns:1fr auto auto;gap:16px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-family:'Geist Mono',monospace;font-size:11px;";
     const numStyle = (ch: boolean) =>
-      "text-align:right;min-width:44px;font-variant-numeric:tabular-nums;" + (ch ? "color:var(--accent);" : "color:var(--muted);");
+      "text-align:right;min-width:44px;font-variant-numeric:tabular-nums;" +
+      (ch ? "color:var(--accent);" : "color:var(--muted);");
     const compareRows =
       !activeNode || !mateNode
         ? []
@@ -1688,7 +1807,9 @@ export default class App extends React.Component<{}, State> {
                 rowStyle: rowStyle(),
                 aStyle: numStyle(ch),
                 labelStyle:
-                  "color:" + (ch ? "var(--ink)" : "var(--muted)") + ";text-transform:uppercase;letter-spacing:0.08em;",
+                  "color:" +
+                  (ch ? "var(--ink)" : "var(--muted)") +
+                  ";text-transform:uppercase;letter-spacing:0.08em;",
               });
             };
             add("Char", A.char, B.char);
@@ -1800,8 +1921,14 @@ export default class App extends React.Component<{}, State> {
       canBreed,
       compareRows,
       compareOpen: s.compareOpen,
-      compareA: { char: activeNode ? activeNode.char : "", kind: activeNode ? activeNode.label || activeNode.kind : "" },
-      compareB: { char: mateNode ? mateNode.char : "", kind: mateNode ? mateNode.label || mateNode.kind : "" },
+      compareA: {
+        char: activeNode ? activeNode.char : "",
+        kind: activeNode ? activeNode.label || activeNode.kind : "",
+      },
+      compareB: {
+        char: mateNode ? mateNode.char : "",
+        kind: mateNode ? mateNode.label || mateNode.kind : "",
+      },
       openCompare: () => {
         if (canBreed) {
           this.setState({ compareOpen: true });
@@ -1863,9 +1990,12 @@ export default class App extends React.Component<{}, State> {
       exportIsAnimated: animated,
       exportFilename: exportFilename(seedFrom(s.char, s.params), s.exportFormat, s.exportRes),
       exporting: s.exporting,
-      exportDetails: s.exportFormat === "gif" ? "360 × 360 px · 18 frames · opaque background"
-        : s.exportFormat === "webm" ? "512 × 512 px · 3 seconds · MP4 or GIF fallback"
-        : `${EXPORT_SIZES[s.exportRes] || 2048} × ${EXPORT_SIZES[s.exportRes] || 2048} px · ${s.exportFormat === "jpg" || s.exportBg ? "opaque background" : "transparent background"}`,
+      exportDetails:
+        s.exportFormat === "gif"
+          ? "360 × 360 px · 18 frames · opaque background"
+          : s.exportFormat === "webm"
+            ? "512 × 512 px · 3 seconds · MP4 or GIF fallback"
+            : `${EXPORT_SIZES[s.exportRes] || 2048} × ${EXPORT_SIZES[s.exportRes] || 2048} px · ${s.exportFormat === "jpg" || s.exportBg ? "opaque background" : "transparent background"}`,
       isDownloadTab: s.exportTab !== "embed",
       isEmbedTab: s.exportTab === "embed",
       setDownloadTab: () => this.setState({ exportTab: "download" }),
@@ -1929,7 +2059,13 @@ export default class App extends React.Component<{}, State> {
       authConfigured: s.authConfigured,
       showLogin: s.authConfigured && !s.user,
       cloudLabel:
-        s.cloud === "saving" ? "☁ Saving…" : s.cloud === "saved" ? "☁ Synced" : s.cloud === "error" ? "☁ Offline" : "",
+        s.cloud === "saving"
+          ? "☁ Saving…"
+          : s.cloud === "saved"
+            ? "☁ Synced"
+            : s.cloud === "error"
+              ? "☁ Offline"
+              : "",
       doLogout: () => this.doLogout(),
     };
   }
@@ -1997,9 +2133,12 @@ export default class App extends React.Component<{}, State> {
               css="display:inline-flex;align-items:center;gap:8px;background:none;border:0;font:inherit;font-size:13.5px;color:var(--ink);cursor:pointer;padding:8px 0;position:relative;"
               hov="opacity:0.62;"
             >
-              <span style={st("width:6px;height:6px;border-radius:50%;background:var(--accent);")}></span>Mutate
+              <span style={st("width:6px;height:6px;border-radius:50%;background:var(--accent);")}></span>
+              Mutate
               <span
-                style={st("position:absolute;left:14px;right:0;bottom:2px;height:1.5px;background:var(--accent);")}
+                style={st(
+                  "position:absolute;left:14px;right:0;bottom:2px;height:1.5px;background:var(--accent);",
+                )}
               ></span>
             </H>
             <H
@@ -2089,7 +2228,9 @@ export default class App extends React.Component<{}, State> {
                       "width:22px;height:22px;border-radius:50%;border:1px solid var(--line-strong);display:block;",
                     )}
                   />
-                  <span style={st("max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;")}>
+                  <span
+                    style={st("max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;")}
+                  >
                     {v.user.login}
                   </span>
                 </H>
@@ -2162,7 +2303,9 @@ export default class App extends React.Component<{}, State> {
                     <button key={i} type="button" onClick={m.onClick} style={st(m.style)}>
                       <span style={st("font-size:13px;font-weight:600;")}>{m.title}</span>
                       <span
-                        style={st("font-family:'Geist Mono',monospace;font-size:9px;letter-spacing:0.08em;opacity:0.7;")}
+                        style={st(
+                          "font-family:'Geist Mono',monospace;font-size:9px;letter-spacing:0.08em;opacity:0.7;",
+                        )}
                       >
                         {m.desc}
                       </span>
@@ -2179,11 +2322,19 @@ export default class App extends React.Component<{}, State> {
                 </div>
                 {v.navItems.map((nav: any, i: number) => (
                   <button key={i} type="button" onClick={nav.onClick} style={st(nav.style)}>
-                    <span style={st("font-family:'Geist Mono',monospace;font-size:11px;color:var(--muted);width:22px;")}>
+                    <span
+                      style={st(
+                        "font-family:'Geist Mono',monospace;font-size:11px;color:var(--muted);width:22px;",
+                      )}
+                    >
                       {nav.index}
                     </span>
-                    <span style={st("font-size:13.5px;font-weight:500;flex:1;text-align:left;")}>{nav.label}</span>
-                    <span style={st("font-family:'Geist Mono',monospace;font-size:11px;color:var(--accent);")}>
+                    <span style={st("font-size:13.5px;font-weight:500;flex:1;text-align:left;")}>
+                      {nav.label}
+                    </span>
+                    <span
+                      style={st("font-family:'Geist Mono',monospace;font-size:11px;color:var(--accent);")}
+                    >
                       {nav.tick}
                     </span>
                   </button>
@@ -2261,7 +2412,9 @@ export default class App extends React.Component<{}, State> {
                   data-stage
                   onMouseMove={v.onMove}
                   onMouseLeave={v.onLeave}
-                  style={st("position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;")}
+                  style={st(
+                    "position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;",
+                  )}
                 ></canvas>
                 {v.notReady && (
                   <div
@@ -2347,7 +2500,9 @@ export default class App extends React.Component<{}, State> {
                     {v.sectionLabel}
                   </h3>
                   <span
-                    style={st("font-family:'Geist Mono',monospace;font-size:10px;letter-spacing:0.14em;color:var(--muted);")}
+                    style={st(
+                      "font-family:'Geist Mono',monospace;font-size:10px;letter-spacing:0.14em;color:var(--muted);",
+                    )}
                   >
                     {v.sectionIndex} / 06
                   </span>
@@ -2403,17 +2558,19 @@ export default class App extends React.Component<{}, State> {
                       </div>
                     </div>
                   )}
-                  {v.isNoise && this.renderSliders(v, [
-                    ["Scale", "scale"],
-                    ["Strength", "strength"],
-                    ["Flow", "flow"],
-                    ["Density", "density"],
-                  ])}
-                  {v.isShape && this.renderSliders(v, [
-                    ["Weight", "weight"],
-                    ["Contrast", "contrast"],
-                    ["Spikes", "spikes"],
-                  ])}
+                  {v.isNoise &&
+                    this.renderSliders(v, [
+                      ["Scale", "scale"],
+                      ["Strength", "strength"],
+                      ["Flow", "flow"],
+                      ["Density", "density"],
+                    ])}
+                  {v.isShape &&
+                    this.renderSliders(v, [
+                      ["Weight", "weight"],
+                      ["Contrast", "contrast"],
+                      ["Spikes", "spikes"],
+                    ])}
                   {v.isMotion && (
                     <div style={st("display:grid;gap:18px;")}>
                       {this.slider(v, "Speed", "speed")}
@@ -2451,8 +2608,9 @@ export default class App extends React.Component<{}, State> {
                           "font-family:'Geist Mono',monospace;font-size:11px;color:var(--muted);line-height:1.65;border:1px solid var(--line);border-radius:9px;padding:13px;",
                         )}
                       >
-                        Export the current glyph as a still (<span style={st("color:var(--ink);")}>PNG / JPG</span>), an
-                        animation (<span style={st("color:var(--ink);")}>GIF / WebM</span>), or a copy-paste{" "}
+                        Export the current glyph as a still (
+                        <span style={st("color:var(--ink);")}>PNG / JPG</span>), an animation (
+                        <span style={st("color:var(--ink);")}>GIF / WebM</span>), or a copy-paste{" "}
                         <span style={st("color:var(--ink);")}>embed</span> snippet.
                       </div>
                       <H
@@ -2503,7 +2661,11 @@ export default class App extends React.Component<{}, State> {
                     ))}
                   </div>
                 </div>
-                <div style={st("display:grid;grid-template-columns:repeat(auto-fill,minmax(214px,1fr));gap:16px;")}>
+                <div
+                  style={st(
+                    "display:grid;grid-template-columns:repeat(auto-fill,minmax(214px,1fr));gap:16px;",
+                  )}
+                >
                   {v.cards.map((card: any) => (
                     <H
                       key={card.idx}
@@ -2515,7 +2677,11 @@ export default class App extends React.Component<{}, State> {
                       }
                       hov="border-color:var(--line-strong);transform:translateY(-3px);box-shadow:0 18px 40px -22px rgba(0,0,0,0.4);"
                     >
-                      <div style={st("position:relative;aspect-ratio:1/1;background:var(--stage);overflow:hidden;")}>
+                      <div
+                        style={st(
+                          "position:relative;aspect-ratio:1/1;background:var(--stage);overflow:hidden;",
+                        )}
+                      >
                         <canvas
                           data-preset={card.idx}
                           style={st("position:absolute;inset:0;width:100%;height:100%;display:block;")}
@@ -2554,7 +2720,9 @@ export default class App extends React.Component<{}, State> {
                           </small>
                         </div>
                         <span
-                          style={st("font-family:'Instrument Serif',serif;font-size:28px;line-height:1;color:var(--ink);")}
+                          style={st(
+                            "font-family:'Instrument Serif',serif;font-size:28px;line-height:1;color:var(--ink);",
+                          )}
                         >
                           {card.char}
                         </span>
@@ -2597,15 +2765,29 @@ export default class App extends React.Component<{}, State> {
                 >
                   Lineage
                 </span>
-                <strong style={st("font-family:'Cabinet Grotesk',sans-serif;font-size:16px;font-weight:700;")}>
+                <strong
+                  style={st("font-family:'Cabinet Grotesk',sans-serif;font-size:16px;font-weight:700;")}
+                >
                   Tree · {v.nodeCountLabel} nodes
                 </strong>
               </div>
               <div style={st("display:flex;gap:6px;align-items:center;")}>
-                <button type="button" onClick={v.undo} aria-label="Undo" title="Undo (Ctrl+Z)" style={st(v.undoStyle)}>
+                <button
+                  type="button"
+                  onClick={v.undo}
+                  aria-label="Undo"
+                  title="Undo (Ctrl+Z)"
+                  style={st(v.undoStyle)}
+                >
                   ↶
                 </button>
-                <button type="button" onClick={v.redo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)" style={st(v.redoStyle)}>
+                <button
+                  type="button"
+                  onClick={v.redo}
+                  aria-label="Redo"
+                  title="Redo (Ctrl+Shift+Z)"
+                  style={st(v.redoStyle)}
+                >
                   ↷
                 </button>
                 <button
@@ -2625,7 +2807,13 @@ export default class App extends React.Component<{}, State> {
                   )}
                 >
                   <svg width="22" height="8">
-                    <line x1="0" y1="4" x2="22" y2="4" style={st("stroke:var(--line-strong);stroke-width:1.5;")}></line>
+                    <line
+                      x1="0"
+                      y1="4"
+                      x2="22"
+                      y2="4"
+                      style={st("stroke:var(--line-strong);stroke-width:1.5;")}
+                    ></line>
                   </svg>
                   fork
                 </span>
@@ -2718,7 +2906,9 @@ export default class App extends React.Component<{}, State> {
                     )}
                     <div
                       data-gg-act
-                      style={st("position:absolute;top:-10px;left:0;right:0;display:flex;justify-content:center;gap:5px;z-index:4;")}
+                      style={st(
+                        "position:absolute;top:-10px;left:0;right:0;display:flex;justify-content:center;gap:5px;z-index:4;",
+                      )}
                     >
                       {n.showMate && (
                         <H
@@ -2759,9 +2949,25 @@ export default class App extends React.Component<{}, State> {
         {/* EXPORT */}
         {v.exportOpen && this.renderExport(v)}
         {(this.state.storageError || this.state.notice) && (
-          <div role="status" style={st("position:absolute;bottom:20px;left:50%;transform:translateX(-50%);z-index:100;background:var(--panel2);border:1px solid var(--line-strong);border-radius:9px;padding:12px 16px;font-size:12px;max-width:80%;")}>
-            {this.state.storageError ? "Local save unavailable. Keep this tab open until storage is available." : this.state.notice}
-            {this.state.notice && <button type="button" onClick={() => this.setState({ notice: "" })} aria-label="Dismiss message" style={st("margin-left:12px;background:none;border:0;color:var(--ink);cursor:pointer;")}>×</button>}
+          <div
+            role="status"
+            style={st(
+              "position:absolute;bottom:20px;left:50%;transform:translateX(-50%);z-index:100;background:var(--panel2);border:1px solid var(--line-strong);border-radius:9px;padding:12px 16px;font-size:12px;max-width:80%;",
+            )}
+          >
+            {this.state.storageError
+              ? "Local save unavailable. Keep this tab open until storage is available."
+              : this.state.notice}
+            {this.state.notice && (
+              <button
+                type="button"
+                onClick={() => this.setState({ notice: "" })}
+                aria-label="Dismiss message"
+                style={st("margin-left:12px;background:none;border:0;color:var(--ink);cursor:pointer;")}
+              >
+                ×
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -2779,7 +2985,9 @@ export default class App extends React.Component<{}, State> {
           >
             {label}
           </span>
-          <span style={st("font-family:'Geist Mono',monospace;font-size:11px;font-variant-numeric:tabular-nums;")}>
+          <span
+            style={st("font-family:'Geist Mono',monospace;font-size:11px;font-variant-numeric:tabular-nums;")}
+          >
             {v.lbl[key]}
           </span>
         </span>
@@ -2832,7 +3040,9 @@ export default class App extends React.Component<{}, State> {
             {label}
           </span>
           <span
-            style={st("font-family:'Geist Mono',monospace;font-size:11px;color:var(--ink);text-transform:uppercase;")}
+            style={st(
+              "font-family:'Geist Mono',monospace;font-size:11px;color:var(--ink);text-transform:uppercase;",
+            )}
           >
             {value}
           </span>
@@ -2879,8 +3089,8 @@ export default class App extends React.Component<{}, State> {
             </div>
           </div>
           <p style={st("margin:0 0 20px;font-size:14.5px;line-height:1.6;color:var(--muted);")}>
-            Grow letterforms from a living noise field — tweak the genome, branch it like git, switch render styles, then
-            export or share.
+            Grow letterforms from a living noise field — tweak the genome, branch it like git, switch render
+            styles, then export or share.
           </p>
           <div style={st("display:grid;gap:12px;margin-bottom:24px;font-size:13px;line-height:1.5;")}>
             {[
@@ -2948,7 +3158,9 @@ export default class App extends React.Component<{}, State> {
               "padding:20px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;",
             )}
           >
-            <h3 style={st("margin:0;font-family:'Cabinet Grotesk',sans-serif;font-size:18px;font-weight:700;")}>
+            <h3
+              style={st("margin:0;font-family:'Cabinet Grotesk',sans-serif;font-size:18px;font-weight:700;")}
+            >
               Compare · diff
             </h3>
             <H
@@ -2968,7 +3180,10 @@ export default class App extends React.Component<{}, State> {
                   "position:relative;width:100%;aspect-ratio:1/1;background:var(--stage);border:2px solid var(--accent);border-radius:10px;overflow:hidden;",
                 )}
               >
-                <canvas data-compare-a style={st("position:absolute;inset:0;width:100%;height:100%;display:block;")}></canvas>
+                <canvas
+                  data-compare-a
+                  style={st("position:absolute;inset:0;width:100%;height:100%;display:block;")}
+                ></canvas>
               </div>
               <span
                 style={st(
@@ -2984,7 +3199,10 @@ export default class App extends React.Component<{}, State> {
                   "position:relative;width:100%;aspect-ratio:1/1;background:var(--stage);border:2px dashed var(--accent);border-radius:10px;overflow:hidden;",
                 )}
               >
-                <canvas data-compare-b style={st("position:absolute;inset:0;width:100%;height:100%;display:block;")}></canvas>
+                <canvas
+                  data-compare-b
+                  style={st("position:absolute;inset:0;width:100%;height:100%;display:block;")}
+                ></canvas>
               </div>
               <span
                 style={st(
@@ -3033,8 +3251,15 @@ export default class App extends React.Component<{}, State> {
             "width:760px;max-width:100%;background:var(--panel);border:1px solid var(--line-strong);border-radius:16px;overflow:hidden;box-shadow:0 40px 100px -30px rgba(0,0,0,0.6);display:grid;grid-template-columns:minmax(0,1fr) 320px;animation:gg-modal-in .28s cubic-bezier(.2,.7,.2,1) both;",
           )}
         >
-          <div style={st("position:relative;background:var(--stage);border-right:1px solid var(--line);aspect-ratio:1/1;")}>
-            <canvas data-export style={st("position:absolute;inset:0;width:100%;height:100%;display:block;")}></canvas>
+          <div
+            style={st(
+              "position:relative;background:var(--stage);border-right:1px solid var(--line);aspect-ratio:1/1;",
+            )}
+          >
+            <canvas
+              data-export
+              style={st("position:absolute;inset:0;width:100%;height:100%;display:block;")}
+            ></canvas>
             <span
               style={st(
                 "position:absolute;left:18px;top:16px;font-family:'Geist Mono',monospace;font-size:10px;letter-spacing:0.14em;color:var(--muted);",
@@ -3049,7 +3274,11 @@ export default class App extends React.Component<{}, State> {
                 "padding:20px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;",
               )}
             >
-              <h3 style={st("margin:0;font-family:'Cabinet Grotesk',sans-serif;font-size:18px;font-weight:700;")}>
+              <h3
+                style={st(
+                  "margin:0;font-family:'Cabinet Grotesk',sans-serif;font-size:18px;font-weight:700;",
+                )}
+              >
                 Export
               </h3>
               <H
@@ -3080,7 +3309,9 @@ export default class App extends React.Component<{}, State> {
                   >
                     Format
                   </span>
-                  <div style={st("display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;")}>
+                  <div
+                    style={st("display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;")}
+                  >
                     {v.fmtBtns.map((b: any, i: number) => (
                       <button key={i} type="button" onClick={b.onClick} style={st(b.style)}>
                         {b.label}
@@ -3088,22 +3319,28 @@ export default class App extends React.Component<{}, State> {
                     ))}
                   </div>
                 </div>
-                {!v.exportIsAnimated && <div style={st("display:grid;gap:9px;")}>
-                  <span
-                    style={st(
-                      "font-family:'Geist Mono',monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--muted);",
-                    )}
-                  >
-                    Resolution
-                  </span>
-                  <div style={st("display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;")}>
-                    {v.resBtns.map((b: any, i: number) => (
-                      <button key={i} type="button" onClick={b.onClick} style={st(b.style)}>
-                        {b.label}
-                      </button>
-                    ))}
+                {!v.exportIsAnimated && (
+                  <div style={st("display:grid;gap:9px;")}>
+                    <span
+                      style={st(
+                        "font-family:'Geist Mono',monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--muted);",
+                      )}
+                    >
+                      Resolution
+                    </span>
+                    <div
+                      style={st(
+                        "display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;",
+                      )}
+                    >
+                      {v.resBtns.map((b: any, i: number) => (
+                        <button key={i} type="button" onClick={b.onClick} style={st(b.style)}>
+                          {b.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>}
+                )}
                 <p style={st("margin:0;font-size:12px;color:var(--muted);")}>{v.exportDetails}</p>
                 <div style={st("display:flex;align-items:center;justify-content:space-between;gap:12px;")}>
                   <span
@@ -3181,8 +3418,8 @@ export default class App extends React.Component<{}, State> {
             {v.isEmbedTab && (
               <div style={st("padding:20px;display:flex;flex-direction:column;gap:14px;flex:1;")}>
                 <p style={st("margin:0;font-size:12.5px;line-height:1.55;color:var(--muted);")}>
-                  Paste into any site — renders this glyph <strong style={st("color:var(--ink);")}>live &amp; animated</strong>,
-                  zero dependencies.
+                  Paste into any site — renders this glyph{" "}
+                  <strong style={st("color:var(--ink);")}>live &amp; animated</strong>, zero dependencies.
                 </p>
                 <div
                   style={st(

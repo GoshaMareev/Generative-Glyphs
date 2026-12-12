@@ -24,7 +24,8 @@ export interface LabDocument extends GlyphSettings {
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown> : null;
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
 function params(value: unknown): Params {
@@ -38,7 +39,7 @@ function params(value: unknown): Params {
 }
 
 function mode(value: unknown): Mode {
-  return MODE_LIST.some(({ m }) => m === value) ? value as Mode : "dots";
+  return MODE_LIST.some(({ m }) => m === value) ? (value as Mode) : "dots";
 }
 
 function color(value: unknown): string {
@@ -54,7 +55,7 @@ export function normalizeGlyph(value: unknown): GlyphSettings | null {
     mode: mode(d.mode),
     params: params(d.params),
     theme: d.theme === "dark" ? "dark" : "light",
-    font: FONTS.includes(d.font as string) ? d.font as string : FONTS[0],
+    font: FONTS.includes(d.font as string) ? (d.font as string) : FONTS[0],
     palette: { ink: color(palette.ink), accent: color(palette.accent) },
   };
 }
@@ -72,18 +73,26 @@ export function normalizeDocument(value: unknown): LabDocument | null {
     if (!n || typeof n.id !== "string" || !n.id || n.id.length > 80 || ids.has(n.id)) return null;
     const glyph = normalizeGlyph(n);
     if (!glyph) return null;
-    if ((n.parent != null && typeof n.parent !== "string") || (n.parent2 != null && typeof n.parent2 !== "string")) return null;
+    if (
+      (n.parent != null && typeof n.parent !== "string") ||
+      (n.parent2 != null && typeof n.parent2 !== "string")
+    )
+      return null;
     ids.add(n.id);
     nodes.push({
-      id: n.id, char: glyph.char, mode: glyph.mode, params: glyph.params,
+      id: n.id,
+      char: glyph.char,
+      mode: glyph.mode,
+      params: glyph.params,
       kind: typeof n.kind === "string" ? n.kind.slice(0, 18) : "root",
-      parent: n.parent as string | null ?? null,
-      parent2: n.parent2 as string | null ?? null,
+      parent: (n.parent as string | null) ?? null,
+      parent2: (n.parent2 as string | null) ?? null,
       ...(typeof n.label === "string" ? { label: n.label.slice(0, 18) } : {}),
     });
   }
-  const byId = new Map(nodes.map(n => [n.id, n]));
-  const visiting = new Set<string>(), visited = new Set<string>();
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const visiting = new Set<string>(),
+    visited = new Set<string>();
   const visit = (id: string): boolean => {
     if (visiting.has(id)) return false;
     if (visited.has(id)) return true;
@@ -98,31 +107,59 @@ export function normalizeDocument(value: unknown): LabDocument | null {
     visited.add(id);
     return true;
   };
-  if (!nodes.every(n => visit(n.id))) return null;
-  const activeId = d.activeId === null ? null : typeof d.activeId === "string" && ids.has(d.activeId) ? d.activeId : nodes[0].id;
+  if (!nodes.every((n) => visit(n.id))) return null;
+  const activeId =
+    d.activeId === null
+      ? null
+      : typeof d.activeId === "string" && ids.has(d.activeId)
+        ? d.activeId
+        : nodes[0].id;
   const fallback = byId.get(activeId || "") || nodes[0];
-  const glyph = normalizeGlyph({ ...d, char: d.char ?? fallback.char, params: d.params ?? fallback.params, mode: d.mode ?? fallback.mode });
+  const glyph = normalizeGlyph({
+    ...d,
+    char: d.char ?? fallback.char,
+    params: d.params ?? fallback.params,
+    mode: d.mode ?? fallback.mode,
+  });
   if (!glyph) return null;
   const mutations = ["random", "soften", "sharpen", "grow", "erode", "distort", "pulse"];
   return {
-    schemaVersion: 1, nodes, activeId,
+    schemaVersion: 1,
+    nodes,
+    activeId,
     mateId: typeof d.mateId === "string" && ids.has(d.mateId) && d.mateId !== activeId ? d.mateId : null,
-    mut: mutations.includes(d.mut as string) ? d.mut as string : "random",
+    mut: mutations.includes(d.mut as string) ? (d.mut as string) : "random",
     ...glyph,
   };
 }
 
 export function parseDocument(raw: string | null): LabDocument | null {
   if (!raw || raw.length > MAX_DOCUMENT_LENGTH) return null;
-  try { return normalizeDocument(JSON.parse(raw)); } catch { return null; }
+  try {
+    return normalizeDocument(JSON.parse(raw));
+  } catch {
+    return null;
+  }
 }
 
 export function parseSharedGlyph(raw: string): (GlyphSettings & { time: number }) | null {
   if (raw.length > 12000) return null;
   try {
     const d = JSON.parse(decodeURIComponent(raw));
-    const glyph = normalizeGlyph({ char: d.c, mode: d.m, params: d.p, font: d.f, palette: d.pal, theme: d.th });
+    const glyph = normalizeGlyph({
+      char: d.c,
+      mode: d.m,
+      params: d.p,
+      font: d.f,
+      palette: d.pal,
+      theme: d.th,
+    });
     if (!glyph) return null;
-    return { ...glyph, time: typeof d.t === "number" && Number.isFinite(d.t) && d.t >= 0 && d.t <= 1e9 ? d.t : 0 };
-  } catch { return null; }
+    return {
+      ...glyph,
+      time: typeof d.t === "number" && Number.isFinite(d.t) && d.t >= 0 && d.t <= 1e9 ? d.t : 0,
+    };
+  } catch {
+    return null;
+  }
 }

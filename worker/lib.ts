@@ -42,7 +42,12 @@ export function randomToken(bytes = 32): string {
   return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function buildAuthorizeUrl(clientId: string, redirectUri: string, state: string, scope = "read:user"): string {
+export function buildAuthorizeUrl(
+  clientId: string,
+  redirectUri: string,
+  state: string,
+  scope = "read:user",
+): string {
   const q = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,

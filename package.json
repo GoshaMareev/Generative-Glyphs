@@ -1,7 +1,7 @@
 {
   "name": "generative-glyphs",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,22 +9,41 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "lint": "eslint src worker e2e scripts",
+    "format:check": "prettier --check src worker e2e scripts *.ts",
+    "typecheck": "tsc -b",
+    "test:e2e": "playwright test",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && npm run test:e2e && wrangler deploy --dry-run"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans": "^5.3.1",
+    "@fontsource-variable/noto-serif": "^5.3.1",
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "fflate": "^0.8.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.0",
     "@testing-library/jest-dom": "^6.6.0",
     "@testing-library/react": "^16.1.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "eslint": "^9.39.5",
     "jsdom": "^25.0.0",
+    "prettier": "^3.10.2",
     "typescript": "^5.8.0",
+    "typescript-eslint": "^8.75.0",
     "vite": "^7.0.0",
     "vitest": "^3.0.0",
     "wrangler": "^4.107.0"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
