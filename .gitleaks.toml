@@ -1,0 +1,11 @@
+[extend]
+useDefault = true
+
+# The guest document key in localStorage, including its former location in App.tsx.
+[[allowlists]]
+description = "Generative Glyphs localStorage key"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^(src/App\.tsx|src/lab-document\.ts|e2e/smoke\.spec\.ts)$''']
+regexTarget = "secret"
+regexes = ['''^generative-glyphs\.hybrid\.v1$''']
