@@ -192,6 +192,70 @@ function Chart({
     </section>
   );
 }
+type Control = {
+  registration: boolean;
+  maintenance: boolean;
+  announcement: string;
+  fonts: number;
+  versions: number;
+};
+function Service({ id, bytes }: { id: string; bytes: number }) {
+  const path = "/api/admin/settings";
+  const [state, set] = useState<Control>(),
+    [status, tell] = useState("");
+  useEffect(() => {
+    void request<Control>(id, path)
+      .then((data) => set({ ...data, maintenance: !!data.maintenance, registration: !!data.registration }))
+      .catch(() => tell("Controls unavailable"));
+  }, [id]);
+  if (!state) return <p>{status}</p>;
+  return (
+    <section className={css.panel}>
+      <h2>Storage & access</h2>
+      <p>
+        Projects {size(bytes)} · History {size(state.versions)} · Private fonts {size(state.fonts)} ·{" "}
+        <a href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">
+          View Cloudflare billing ↗
+        </a>
+      </p>
+      <div className={css.controls}>
+        <label>
+          <input
+            type="checkbox"
+            checked={state.registration}
+            onChange={(e) => set({ ...state, registration: e.target.checked })}
+          />{" "}
+          Allow registrations
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={state.maintenance}
+            onChange={(e) => set({ ...state, maintenance: e.target.checked })}
+          />{" "}
+          Cloud maintenance (guest access stays open)
+        </label>
+        <input
+          placeholder="Announcement"
+          aria-label="Announcement"
+          maxLength={240}
+          value={state.announcement}
+          onChange={(e) => set({ ...state, announcement: e.target.value })}
+        />
+        <button
+          onClick={() =>
+            void request(id, path, "PUT", state)
+              .then(() => tell("Changes saved"))
+              .catch(() => tell("Update failed"))
+          }
+        >
+          Apply
+        </button>
+        {status}
+      </div>
+    </section>
+  );
+}
 function Report({ id, refresh, system }: { id: string; refresh: number; system: boolean }) {
   const [days, range] = useState(7);
   const { data, error } = useData<Overview>(id, "/api/admin/overview", refresh);
@@ -229,6 +293,7 @@ function Report({ id, refresh, system }: { id: string; refresh: number; system: 
             <Stat label="Issues" value={number(sum("issues"))} note={"Last " + days + " days"} />
             <Stat label="Version" value={data.version} note="Generative Glyphs" />
           </div>
+          <Service id={id} bytes={bytes} />{" "}
           <section className={css.panel}>
             <h2>Errors and conflicts</h2>
             <div className={css.table}>
@@ -529,6 +594,27 @@ function Users({ id, refresh, reload }: Props & { reload: () => void }) {
                         <span className={css.sub}>Protected</span>
                       ) : (
                         <div className={css.actions}>
+                          <button
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  (u.moderator
+                                    ? "Remove moderator permissions from "
+                                    : "Allow community moderation for ") +
+                                    u.name +
+                                    "?",
+                                )
+                              )
+                                void request(id, "/api/community", "POST", {
+                                  action: u.moderator ? "revoke" : "grant",
+                                  id: u.id,
+                                })
+                                  .then(reload)
+                                  .catch(() => tell("Could not update permissions."));
+                            }}
+                          >
+                            {u.moderator ? "Remove moderator" : "Make moderator"}
+                          </button>
                           {u.sessions > 0 && (
                             <button onClick={() => ask({ user: u, action: "revoke" })}>End sessions</button>
                           )}

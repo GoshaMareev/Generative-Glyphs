@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.0
+- Added optional public profiles, Explore, private collections, likes, snapshot publication and attributed remixes.
+- Added moderator permissions, abuse reports, featured and hidden works and rate limits.
+
+## 1.4.0
+- Added Halftone, Voronoi, Particles, Glitch, Wireframe and Stipple, parameter tools, gradients and preset libraries.
+- Added timeline scrubbing, keyframe timing and easing, ping-pong playback, stills up to 4096 px, aspect ratios, clipboard images, favorites ZIP and configurable video output.
+
+## 1.3.0
+- Added folders, tags, search, sorting, favorites, recoverable deletion and version history.
+- Added private font sync, preferences, system controls, storage reporting and MIT licensing.
+
 ## 1.2.1
 - Locked parameters now disable the slider, numeric field and double-click reset until unlocked.
 

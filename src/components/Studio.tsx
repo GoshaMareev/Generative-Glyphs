@@ -1,5 +1,8 @@
+import { Explore } from "./Explore";
 import { Alphabet } from "./Alphabet";
-import { savedFonts, upload, type FontReference } from "../engine/fonts";
+import { request } from "../auth";
+import { preferences } from "../state/preferences";
+import { cloudFace, savedFonts, upload, type FontReference } from "../engine/fonts";
 import { Timeline } from "./Timeline";
 import { Project, Variations } from "./Evolution";
 import { useReducer, useRef, useEffect, useState, type ReactNode } from "react";
@@ -15,7 +18,8 @@ import { Lineage } from "./Lineage";
 import css from "./studio.module.css";
 import { Account, SignIn, Settings, type AccountPanel } from "./Account";
 import { Projects } from "./Projects";
-type Panel = AccountPanel | "Export" | "Compare" | "Help" | "Project" | "Variations" | "Timeline" | null;
+type Panel =
+  "Explore" | AccountPanel | "Export" | "Compare" | "Help" | "Project" | "Variations" | "Timeline" | null;
 type UI = {
   view: "Lab" | "Gallery" | "Alphabet";
   panel: Panel;
@@ -149,21 +153,40 @@ export function Studio({ app }: { app: App }) {
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let live = true;
-    void savedFonts()
-      .then((list) => {
-        if (live) {
-          setFonts(list);
-          resetCache();
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (live) setReady(true);
-      });
+    const owner = app.target.account;
+    if (!app.state.sharing)
+      void preferences(owner)
+        .then((p) => {
+          if (live) app.patch({ frozen: !!p.freeze || app.state.frozen, exportRes: p.res || "1k" });
+        })
+        .catch(() => {});
+    const refresh = () =>
+      void savedFonts()
+        .then(async (list) => {
+          if (!owner || !live) return list;
+          const remote = await request<FontReference[]>(owner, "/api/fonts").catch(() => []);
+          const loaded = await Promise.allSettled(
+            remote.filter((f) => !list.some((x) => x.id === f.id)).map((f) => cloudFace(owner, f)),
+          );
+          return [...list, ...loaded.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))];
+        })
+        .then((list) => {
+          if (live) {
+            setFonts(list);
+            resetCache();
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (live) setReady(true);
+        });
+    refresh();
+    window.addEventListener("gg-fonts", refresh);
     return () => {
       live = false;
+      window.removeEventListener("gg-fonts", refresh);
     };
-  }, []);
+  }, [app]);
   const missing = ready && s.font.startsWith("local-") && !fonts.some((f) => f.id === s.font);
   async function addFont(f: File) {
     try {
@@ -234,7 +257,7 @@ export function Studio({ app }: { app: App }) {
       if (s.sharing) return;
       if (key === "m" && ui.view === "Lab") app.commit("mutate");
       if (key === "g" || key === "l") update({ view: key === "g" ? "Gallery" : "Lab", focus: false });
-      if (/^[1-5]$/.test(key)) mode(MODE_LIST[+key - 1].m);
+      if (/^[1-9]$/.test(key)) mode(MODE_LIST[+key - 1].m);
     }
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
@@ -287,6 +310,7 @@ export function Studio({ app }: { app: App }) {
                 {view}
               </button>
             ))}
+            <button onClick={() => open("Explore")}>Explore</button>
           </nav>
         )}
         <div className={css.tools}>
@@ -372,7 +396,7 @@ export function Studio({ app }: { app: App }) {
                       {m.t}
                       <small>{m.d}</small>
                     </span>
-                    <small>{i + 1}</small>
+                    <small>{i < 9 ? i + 1 : ""}</small>
                   </button>
                 ))}
                 <div className={css.account}>
@@ -460,6 +484,7 @@ export function Studio({ app }: { app: App }) {
       )}
       {ui.panel && (
         <Dialog name={ui.panel} close={close}>
+          {ui.panel === "Explore" && <Explore app={app} />}
           {ui.panel === "Sign in" && <SignIn app={app} close={close} />}
           {ui.panel === "Account settings" && s.user && <Settings app={app} close={close} />}
           {ui.panel === "My Projects" && <Projects app={app} close={close} />}
@@ -480,7 +505,7 @@ export function Studio({ app }: { app: App }) {
                 parent. Double-click to rename.
               </p>
               <p>
-                1–5 Renderers · M Mutate · F Freeze · P Focus · E Export · T Theme · G Gallery · L Lab ·
+                1–9 Renderers · M Mutate · F Freeze · P Focus · E Export · T Theme · G Gallery · L Lab ·
                 Ctrl/⌘ Z Undo · Shift Ctrl/⌘ Z Redo
               </p>
             </>

@@ -2,7 +2,7 @@ import type App from "../App";
 import { exportFilename } from "../export-settings";
 import { interpolate } from "../engine/renderer";
 export function recordVideo(app: App) {
-  const size = 512;
+  const size = app.state.videoSize;
   const doc = app.snapshot();
   const off = document.createElement("canvas");
   off.width = off.height = size;
@@ -18,7 +18,7 @@ export function recordVideo(app: App) {
   let stream: MediaStream | undefined;
   let rec: MediaRecorder;
   try {
-    stream = off.captureStream(30);
+    stream = off.captureStream(app.state.fps);
     rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
   } catch {
     stream?.getTracks().forEach((track) => track.stop());

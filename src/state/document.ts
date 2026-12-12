@@ -23,6 +23,9 @@ export function documentOf(s: LabDocument): LabDocument {
     loop,
     locks,
     timeline,
+    timings,
+    pingPong,
+    fixed,
     alphabet,
   } = s;
   return {
@@ -42,6 +45,9 @@ export function documentOf(s: LabDocument): LabDocument {
     loop,
     locks,
     timeline,
+    timings,
+    pingPong,
+    fixed,
     alphabet,
   };
 }

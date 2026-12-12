@@ -31,3 +31,7 @@ GOOGLE_CLIENT_ID = "865515168016-47s8kah6e9o21skhg5l09u6orak1s1lp.apps.googleuse
 binding = "DB"
 database_name = "generative-glyphs-projects"
 database_id = "33453851-d66c-440b-9607-af74c80d919d"
+
+[[r2_buckets]]
+binding = "FONTS"
+bucket_name = "generative-glyphs-fonts"

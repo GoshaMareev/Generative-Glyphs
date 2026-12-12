@@ -123,7 +123,7 @@ export function Project({ app, close }: Props) {
   return (
     <>
       <p>
-        Save the working draft, lineage, alphabet settings and keyframes. Uploaded fonts stay on this device.
+        Save the working draft, lineage, alphabet settings and keyframes. Font files are excluded from JSON.
       </p>
       <div className={css.row}>
         <button onClick={() => save("project")}>Download JSON</button>

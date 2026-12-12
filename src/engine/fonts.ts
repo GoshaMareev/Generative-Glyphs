@@ -49,3 +49,34 @@ export async function upload(file: File) {
   });
   return ref;
 }
+export async function syncFont(owner: string, id: string) {
+  const db = await database();
+  const row = await new Promise<StoredFont>((resolve, reject) => {
+    const get = db.transaction("faces").objectStore("faces").get(id);
+    get.onsuccess = () => resolve(get.result);
+    get.onerror = () => reject(get.error);
+    db.close();
+  });
+  const response = await fetch("/api/fonts/" + id + "?name=" + encodeURIComponent(row.name), {
+    method: "PUT",
+    body: row.bytes,
+    headers: { "x-font-rights": "yes", "x-account": owner },
+  });
+  if (!response.ok) throw Error("Cannot sync. Check your 100 MB library limit and file format.");
+}
+export async function cloudFace(owner: string, font: FontReference) {
+  if (registered.has(font.id)) return font;
+  const response = await fetch("/api/fonts/" + font.id, { headers: { "x-account": owner } });
+  if (!response.ok) throw Error("Font unavailable");
+  return install({ ...font, bytes: await response.arrayBuffer() });
+}
+export async function removeLocalFont(id: string) {
+  const db = await database();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("faces", "readwrite");
+    tx.objectStore("faces").delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+    db.close();
+  });
+}

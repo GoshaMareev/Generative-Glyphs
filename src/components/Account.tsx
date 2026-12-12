@@ -45,7 +45,7 @@ export function Account({ app, open }: { app: App; open: (p: AccountPanel) => vo
   }, []);
   if (!user)
     return app.props.workspace?.providers.length ? (
-      <button className={css.signIn} onClick={() => open("Sign in")}>
+      <button data-signin="" className={css.signIn} onClick={() => open("Sign in")}>
         Sign in
       </button>
     ) : null;
@@ -145,7 +145,12 @@ export function Settings({ app, close }: Props) {
     const list = await listProjects(user.id);
     const files: Record<string, Uint8Array> = {
       "account.json": strToU8(
-        JSON.stringify({ user, projects: list.map(({ id, name, updated }) => ({ id, name, updated })) }),
+        JSON.stringify({
+          user,
+          preferences: await request(user.id, "/api/preferences"),
+          community: await request(user.id, "/api/community"),
+          projects: list.map(({ id, name, updated, folder, tags }) => ({ id, name, updated, folder, tags })),
+        }),
       ),
     };
     for (const project of list) {
@@ -214,7 +219,9 @@ export function Settings({ app, close }: Props) {
           {user.linked.includes(p) ? <span>Connected</span> : <button>Connect {brands[p]}</button>}
         </form>
       ))}
-      <p>Connected accounts open the same projects. Uploaded fonts stay on this device.</p>
+      <p>
+        Connected accounts open the same projects. Use My Projects → My Fonts to sync a typeface privately.
+      </p>
       <button onClick={() => void run(backup)}>Download all projects (.zip)</button>
       <hr />
       {user.role === "admin" ? (
@@ -226,8 +233,8 @@ export function Settings({ app, close }: Props) {
       ) : (
         <>
           <p role="alert">
-            Permanently delete your account and all cloud projects? Download any projects you want to keep
-            first. Guest projects stay on this device.
+            Permanently delete your account and all cloud projects, publications and synced fonts? Download
+            any projects you want to keep first. Guest projects stay on this device.
           </p>
           <div className={css.line}>
             <button onClick={() => setConfirm(false)}>Cancel</button>

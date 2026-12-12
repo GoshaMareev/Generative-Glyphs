@@ -16,6 +16,8 @@ function fixture() {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync("migrations/0001_accounts.sql", "utf8"));
   db.exec(readFileSync("migrations/0002_admin.sql", "utf8"));
+  db.exec(readFileSync("migrations/0003_library.sql", "utf8"));
+  db.exec(readFileSync("migrations/0004_community.sql", "utf8"));
   const data = new Map<string, string>();
   // Run the actual migration and prepared SQL against SQLite.
   const DB = {
@@ -293,4 +295,95 @@ it("reports aggregates only and separates downloads, conflicts and errors", asyn
     ]),
   );
   expect(JSON.stringify(summary)).not.toMatch(/secret-project|PRIVAT|preview|document|digest/);
+});
+it("keeps checkpoints and trash private and requires matching revisions for purge", async () => {
+  const { login } = fixture(),
+    a = await login(),
+    b = await login("13");
+  const { id } = await (await a.call("/api/projects", "POST", { name: "Draft", document: doc })).json();
+  const path = "/api/projects/" + id;
+  expect((await a.call(path, "PATCH", { folder: "Type", tags: "serif" })).ok).toBe(true);
+  expect((await a.call(path, "PUT", { document: { ...doc, char: "Z" } }, "1")).ok).toBe(true);
+  expect((await b.call(path + "/versions/1")).status).toBe(404);
+  expect(await (await a.call(path + "/versions/1")).json()).toEqual(doc);
+  expect((await a.call(path, "DELETE", undefined, "2")).ok).toBe(true);
+  expect((await a.call(path)).status).toBe(404);
+  expect(await (await a.call("/api/projects?trash=1")).json()).toMatchObject([
+    { folder: "Type", tags: "serif" },
+  ]);
+  expect((await b.call(path, "PATCH", { restore: true })).status).toBe(404);
+  expect((await a.call(path, "PATCH", { restore: true })).ok).toBe(true);
+  expect((await a.call(path + "?purge=1", "DELETE", undefined, "4")).status).toBe(409);
+  expect((await a.call(path, "DELETE", undefined, "4")).ok).toBe(true);
+  expect((await a.call(path + "?purge=1", "DELETE", undefined, "5")).ok).toBe(true);
+});
+it("limits system controls to admins and keeps guest access during maintenance", async () => {
+  const { login, db, env, api } = fixture(),
+    a = await login(),
+    b = await login("13");
+  db.prepare("UPDATE accounts SET role='admin' WHERE id=?").run(a.user.id);
+  const path = "/api/admin/settings",
+    opts = { announcement: "Paused", maintenance: true, registration: false };
+  expect((await b.call(path, "PUT", opts)).status).toBe(403);
+  expect((await a.call(path, "PUT", opts)).ok).toBe(true);
+  expect((await b.call("/api/projects")).status).toBe(503);
+  expect(await (await api("/api/me", b.cookie)).json()).toMatchObject({ user: null });
+  expect((await a.call("/api/projects")).ok).toBe(true);
+  expect((await signIn(env, "google", { ...example, subject: "77" })).headers.get("location")).toContain(
+    "closed",
+  );
+});
+it("publishes only approved snapshots and preserves attribution through remixes and moderation", async () => {
+  const { login, api, db } = fixture(),
+    a = await login(),
+    b = await login("13");
+  const post = (actor: typeof a, action: string, fields = {}) =>
+    actor.call("/api/community", "POST", { action, ...fields });
+  const items = async (path = "") => (await (await api("/api/explore" + path)).json()).items;
+  const { id } = await (
+    await a.call("/api/projects", "POST", { name: "private-title", document: doc })
+  ).json();
+  const fields = { id, revision: "1", title: "Letter", animated: true, consent: true };
+  expect((await post(a, "publish", fields)).ok).toBe(false);
+  expect((await post(a, "profile", { handle: "Artist", visible: true })).ok).toBe(true);
+  expect((await post(b, "profile", { handle: "artist", visible: true })).ok).toBe(false);
+  expect((await post(b, "publish", fields)).ok).toBe(false);
+  const pub = await (await post(a, "publish", fields)).json();
+  expect(await items("?view=Animated")).toMatchObject([{ id: pub.id, handle: "artist" }]);
+  const raw = JSON.stringify(await items());
+  for (const value of [id, a.user.id, "private-title", "nodes", "login", "subject"])
+    expect(raw).not.toContain(value);
+  expect((await post(b, "remix", pub)).status).toBe(403);
+  expect((await post(b, "hide", pub)).status).toBe(403);
+  expect((await post(b, "unpublish", pub)).status).toBe(404);
+  await post(a, "unpublish", pub);
+  const open = await (await post(a, "publish", { ...fields, remix: true })).json();
+  const copy = await (await post(b, "remix", open)).json();
+  expect((await a.call("/api/projects/" + copy.id)).status).toBe(404);
+  expect((await b.call("/api/projects/" + copy.id)).ok).toBe(true);
+  await post(b, "profile", { handle: "second", visible: true });
+  expect((await post(b, "publish", { ...fields, id: copy.id })).ok).toBe(true);
+  expect(await items("?by=second")).toMatchObject([{ credit: "artist", parent: open.id }]);
+  await post(b, "like", open);
+  await post(b, "like", open);
+  await post(b, "save", { ...open, name: "My stars" });
+  expect(await items("?view=Most%20liked")).toMatchObject([{ hearts: 1 }, { hearts: 0 }]);
+  expect(await items("?view=Collections")).toHaveLength(0);
+  expect((await (await b.call("/api/explore?view=Collections")).json()).items).toHaveLength(1);
+  await post(b, "report", { ...open, reason: "Please review" });
+  expect((await b.call("/api/explore?view=Reports")).status).toBe(403);
+  expect((await post(b, "grant", { id: b.user.id })).status).toBe(403);
+  db.prepare("UPDATE accounts SET role='admin' WHERE id=?").run(a.user.id);
+  await post(a, "grant", { id: b.user.id });
+  expect((await (await b.call("/api/explore?view=Reports")).json()).items).toMatchObject([
+    { reasons: "Please review" },
+  ]);
+  expect((await b.call("/api/admin/users")).status).toBe(403);
+  expect((await post(b, "hide", open)).ok).toBe(true);
+  expect(await items("?by=artist")).toHaveLength(0);
+  expect((await post(b, "remix", open)).status).toBe(404);
+  await post(b, "restore", open);
+  await post(a, "profile", { handle: "artist", visible: false });
+  expect(await items("?by=artist")).toHaveLength(0);
+  expect(await items("?by=second")).toMatchObject([{ credit: null, parent: null }]);
 });

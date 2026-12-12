@@ -3,6 +3,7 @@ import type { GlyphSettings, LabDocument } from "./lab-document";
 
 export type Provider = "github" | "google";
 export interface GGUser {
+  moderator?: number;
   role: Role;
   id: string;
   login: string;
@@ -13,10 +14,14 @@ export interface GGUser {
 }
 
 export interface MeResponse {
+  announcement?: string;
   providers: Provider[];
   user: GGUser | null;
 }
 export interface ProjectInfo {
+  folder?: string;
+  tags?: string;
+  trashed?: number;
   id: string;
   name: string;
   updated: number;
@@ -76,6 +81,8 @@ export async function request<T>(
     throw e;
   });
   if (!response.ok) {
+    if (path === "/api/community" && [400, 429].includes(response.status))
+      throw Error((await response.json()).error);
     if (response.status === 409) throw new Error("conflict");
     if ([401, 403].includes(response.status)) {
       if (path.startsWith("/api/projects")) window.dispatchEvent(new Event("gg-session-changed"));
@@ -86,8 +93,8 @@ export async function request<T>(
   return response.status === 204 ? (undefined as T) : response.json();
 }
 export const listProjects = (account: string) => request<ProjectInfo[]>(account, "/api/projects");
-export const createProject = (account: string, name: string, document: LabDocument) =>
-  request<{ id: string }>(account, "/api/projects", "POST", { name, document });
+export const createProject = (account: string, name: string, document: LabDocument, copyOf?: string) =>
+  request<{ id: string }>(account, "/api/projects", "POST", { name, document, copyOf });
 
 export type GalleryResponse = { ok: true; gallery: unknown; revision: string } | { ok: false };
 

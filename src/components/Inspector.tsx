@@ -1,3 +1,4 @@
+import { Creative } from "./Creative";
 import { useState } from "react";
 import type App from "../App";
 import { clamp, DEFAULT_PARAMS, THEMES, type ParamKey } from "../glyph-core";
@@ -45,6 +46,14 @@ export function Range({ app, k }: { app: App; k: ParamKey }) {
           if (e.key === "Enter") e.currentTarget.blur();
         }}
       />
+      <button
+        aria-label={"Randomize " + label}
+        disabled={locked}
+        title="Randomize"
+        onClick={() => change(Math.round(Math.random() * 100) / 100)}
+      >
+        ⚄
+      </button>
       <button
         title={locked ? "Unlock to edit" : "Lock " + label}
         aria-label={(locked ? "Unlock " : "Lock ") + label}
@@ -117,6 +126,10 @@ export function Inspector({
       <button className={css.upload} onClick={upload}>
         + Upload typeface
       </button>
+      <details>
+        <summary>Tools & presets</summary>
+        <Creative app={app} />
+      </details>
       {groups.map(([name, keys], i) => (
         <details key={name} open={i < 2}>
           <summary>
@@ -128,6 +141,16 @@ export function Inspector({
             .map((k) => (
               <Range key={k} k={k} app={app} />
             ))}
+          <button
+            className={css.resetGroup}
+            onClick={() => {
+              const params = { ...s.params };
+              for (const k of keys) if (!s.locks.includes(k)) params[k] = DEFAULT_PARAMS[k];
+              app.action({ params, playing: false });
+            }}
+          >
+            Reset {name}
+          </button>
           {name === "Motion" && (
             <div className={css.row}>
               <label>
@@ -170,6 +193,7 @@ export function Inspector({
           ))}
           <button onClick={() => app.patch({ palette: { ink: "", accent: "" } })}>Reset</button>
         </div>
+        <Creative app={app} colors />
       </details>
       <div className={css.row}>
         Seed

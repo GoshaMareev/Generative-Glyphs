@@ -1,0 +1,35 @@
+ALTER TABLE accounts ADD COLUMN moderator INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE projects ADD COLUMN source TEXT;
+CREATE TABLE profiles(
+ owner TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+ handle TEXT UNIQUE NOT NULL, bio TEXT NOT NULL, link TEXT NOT NULL, avatar TEXT NOT NULL,
+ visible INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE works(
+ id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+ title TEXT NOT NULL,glyph TEXT NOT NULL, created INTEGER NOT NULL,
+ parent TEXT, remix INTEGER NOT NULL, animated INTEGER NOT NULL,
+ hidden INTEGER NOT NULL DEFAULT 0,featured INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX work_owner ON works(owner,created);
+CREATE INDEX work_feed ON works(hidden,created DESC);
+CREATE TABLE likes(
+ owner TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+ work TEXT REFERENCES works(id) ON DELETE CASCADE,created INTEGER NOT NULL,
+ PRIMARY KEY(owner,work)
+);
+CREATE INDEX liked ON likes(work,created);
+CREATE TABLE collections(
+ owner TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+ work TEXT REFERENCES works(id) ON DELETE CASCADE, name TEXT NOT NULL,
+ PRIMARY KEY(owner,work)
+);
+CREATE TABLE reports(
+ owner TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+ work TEXT REFERENCES works(id) ON DELETE CASCADE, reason TEXT NOT NULL,created INTEGER NOT NULL,
+ resolved INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(owner,work)
+);
+CREATE INDEX reported ON reports(work,resolved);
+CREATE TABLE rate_limits(
+ owner TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, minute INTEGER, actions INTEGER
+);

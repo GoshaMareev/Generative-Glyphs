@@ -5,6 +5,7 @@ export type AccountRow = {
   id: string;
   name: string;
   avatar: string;
+  moderator?: number;
   role: Role;
   status: Status;
   created: number | null;
@@ -31,6 +32,7 @@ export const formats = [
   "mp4",
   "webm",
   "sequence",
+  "favorites",
   "alphabet-png",
   "alphabet-svg",
   "alphabet-zip",

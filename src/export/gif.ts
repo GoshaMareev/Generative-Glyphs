@@ -9,7 +9,7 @@ export function hexRgb(h: string): number[] {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
-export function gifPalette(th: Theme, bgHex: string): number[][] {
+export function gifPalette(th: Theme, bgHex: string, gradient?: string): number[][] {
   const bg = hexRgb(bgHex),
     ink = hexRgb(th.glyphInk),
     acc = hexRgb(th.glyphAccent);
@@ -25,6 +25,10 @@ export function gifPalette(th: Theme, bgHex: string): number[][] {
     }
     return o;
   };
+  if (gradient) {
+    const mid = hexRgb(gradient);
+    return [bg, ...ramp(bg, ink, 7), ...ramp(ink, mid, 8), ...ramp(mid, acc, 8), ...ramp(acc, bg, 8)];
+  }
   const pal = [bg]
     .concat(ramp(bg, ink, 15))
     .concat(ramp(bg, acc, 10))

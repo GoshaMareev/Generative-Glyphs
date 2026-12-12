@@ -34,7 +34,7 @@ export async function session(req: Request, env: Env) {
   const sid = cookies(req)[SESSION];
   if (!sid || !env.DB) return null;
   return env.DB.prepare(
-    `SELECT a.id,a.name,a.role,a.last_seen,s.provider,i.login,i.avatar FROM sessions s
+    `SELECT a.id,a.name,a.role,a.moderator,a.last_seen,s.provider,i.login,i.avatar FROM sessions s
     JOIN accounts a ON a.id=s.owner JOIN identities i ON i.owner=s.owner AND i.provider=s.provider
     WHERE a.status='active' AND s.digest=? AND s.expires>?`,
   )
@@ -42,6 +42,7 @@ export async function session(req: Request, env: Env) {
     .first<{
       id: string;
       name: string;
+      moderator: number;
       role: "user" | "admin";
       last_seen: number | null;
       provider: Provider;
@@ -141,6 +142,8 @@ export async function signIn(env: Env, provider: Provider, identity: Identity, l
     return redirect("blocked");
   const batch = [];
   if (!known) {
+    if (!linkOwner && (await db.prepare("SELECT 1 FROM service WHERE registration=0").first()))
+      return redirect("closed");
     if (
       linkOwner &&
       (await db
