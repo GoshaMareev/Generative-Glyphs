@@ -13,7 +13,7 @@ const legacy = () => ({
 describe("lab document boundary", () => {
   it("migrates an unversioned document without losing its working draft or lineage", () => {
     const d = parseDocument(JSON.stringify(legacy()))!;
-    expect(d.schemaVersion).toBe(1);
+    expect(d.schemaVersion).toBe(2);
     expect(d.char).toBe("Q");
     expect(d.params.density).toBe(0.91);
     expect(d.nodes[5].parent2).toBe("n5");
@@ -60,7 +60,7 @@ describe("lab document boundary", () => {
   it("rejects oversized, malformed and future documents", () => {
     expect(parseDocument("{")).toBeNull();
     expect(parseDocument(" ".repeat(600001))).toBeNull();
-    expect(normalizeDocument({ ...legacy(), schemaVersion: 2 })).toBeNull();
+    expect(normalizeDocument({ ...legacy(), schemaVersion: 3 })).toBeNull();
     expect(normalizeDocument({ nodes: [] })).toBeNull();
     expect(normalizeDocument({ nodes: Array(401).fill(initialNodes()[0]) })).toBeNull();
   });

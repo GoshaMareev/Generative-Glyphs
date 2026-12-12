@@ -29,6 +29,11 @@ export interface GNode {
   mode: Mode;
   params: Params;
   label?: string;
+  font?: string;
+  palette?: Palette;
+  seed?: number;
+  favorite?: boolean;
+  color?: string;
 }
 
 export interface Theme {

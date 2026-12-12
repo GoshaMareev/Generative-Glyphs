@@ -3,7 +3,14 @@ import { clamp, DEFAULT_PARAMS, GNode, Mode, MODE_LIST, Palette, ParamKey, Param
 export const SAVE_KEY = "generative-glyphs.hybrid.v1";
 export const MAX_NODES = 400;
 export const MAX_DOCUMENT_LENGTH = 600000;
-export const FONTS = ["Instrument Serif", "Cabinet Grotesk", "General Sans", "Geist Mono"];
+export const FONTS = [
+  "Instrument Serif",
+  "Cabinet Grotesk",
+  "General Sans",
+  "Geist Mono",
+  "Noto Sans Variable",
+  "Noto Serif Variable",
+];
 
 export interface GlyphSettings {
   char: string;
@@ -12,16 +19,67 @@ export interface GlyphSettings {
   theme: "light" | "dark";
   palette: Palette;
   font: string;
+  seed: number;
+  loop: boolean;
+  duration: number;
+  locks: ParamKey[];
 }
 
 export interface LabDocument extends GlyphSettings {
-  schemaVersion: 1;
+  schemaVersion: 2;
+  timeline: string[];
+  alphabet: AlphabetSettings;
   nodes: GNode[];
   activeId: string | null;
   mateId: string | null;
   mut: string;
 }
 
+export const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+export const russian = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+export const digits = "0123456789";
+export const repertoire = letters + russian + digits;
+export type AlphabetSettings = {
+  chars: string;
+  columns: number;
+  gap: number;
+  background: boolean;
+  overrides: Record<string, { scale: number; x: number; y: number }>;
+};
+export const defaultAlphabet: AlphabetSettings = {
+  chars: repertoire,
+  columns: 12,
+  gap: 12,
+  background: true,
+  overrides: {},
+};
+export const genes = Object.keys(DEFAULT_PARAMS) as ParamKey[];
+const bounded = (n: unknown, lo: number, hi: number, fallback: number) =>
+  typeof n === "number" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+export function characters(str: string) {
+  return [...new Set(Array.from(str).filter((c) => c.trim()))].slice(0, 256).join("");
+}
+function alphabet(value: unknown): AlphabetSettings {
+  const a = record(value) || {},
+    offsets = record(a.overrides) || {};
+  const overrides: AlphabetSettings["overrides"] = {};
+  for (const [ch, raw] of Object.entries(offsets).slice(0, 256)) {
+    const v = record(raw);
+    if (!v || [...ch].length !== 1) continue;
+    overrides[ch] = {
+      scale: bounded(v.scale, 0.4, 1.5, 1),
+      x: bounded(v.x, -0.3, 0.3, 0),
+      y: bounded(v.y, -0.3, 0.3, 0),
+    };
+  }
+  return {
+    chars: typeof a.chars === "string" ? characters(a.chars) : repertoire,
+    columns: Math.round(bounded(a.columns, 2, 20, 12)),
+    gap: Math.round(bounded(a.gap, 0, 64, 12)),
+    background: a.background !== false,
+    overrides,
+  };
+}
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -55,7 +113,14 @@ export function normalizeGlyph(value: unknown): GlyphSettings | null {
     mode: mode(d.mode),
     params: params(d.params),
     theme: d.theme === "dark" ? "dark" : "light",
-    font: FONTS.includes(d.font as string) ? (d.font as string) : FONTS[0],
+    font:
+      typeof d.font === "string" && (FONTS.includes(d.font) || /^local-[a-f0-9]{64}$/.test(d.font))
+        ? d.font
+        : FONTS[0],
+    seed: Math.floor(bounded(d.seed, 0, 4294967295, 5653)),
+    loop: d.loop === true,
+    duration: bounded(d.duration, 1, 8, 3),
+    locks: genes.filter((k) => Array.isArray(d.locks) && d.locks.includes(k)),
     palette: { ink: color(palette.ink), accent: color(palette.accent) },
   };
 }
@@ -64,14 +129,14 @@ export function normalizeGlyph(value: unknown): GlyphSettings | null {
 // Normalize visual settings; reject ambiguous or broken lineage topology.
 export function normalizeDocument(value: unknown): LabDocument | null {
   const d = record(value);
-  if (!d || (d.schemaVersion !== undefined && d.schemaVersion !== 1)) return null;
+  if (!d || (d.schemaVersion !== undefined && d.schemaVersion !== 1 && d.schemaVersion !== 2)) return null;
   if (!Array.isArray(d.nodes) || !d.nodes.length || d.nodes.length > MAX_NODES) return null;
   const nodes: GNode[] = [];
   const ids = new Set<string>();
   for (const value of d.nodes) {
     const n = record(value);
     if (!n || typeof n.id !== "string" || !n.id || n.id.length > 80 || ids.has(n.id)) return null;
-    const glyph = normalizeGlyph(n);
+    const glyph = normalizeGlyph({ font: d.font, palette: d.palette, seed: d.seed, ...n });
     if (!glyph) return null;
     if (
       (n.parent != null && typeof n.parent !== "string") ||
@@ -84,6 +149,11 @@ export function normalizeDocument(value: unknown): LabDocument | null {
       char: glyph.char,
       mode: glyph.mode,
       params: glyph.params,
+      font: glyph.font,
+      palette: glyph.palette,
+      seed: glyph.seed,
+      favorite: n.favorite === true,
+      color: color(n.color),
       kind: typeof n.kind === "string" ? n.kind.slice(0, 18) : "root",
       parent: (n.parent as string | null) ?? null,
       parent2: (n.parent2 as string | null) ?? null,
@@ -124,7 +194,11 @@ export function normalizeDocument(value: unknown): LabDocument | null {
   if (!glyph) return null;
   const mutations = ["random", "soften", "sharpen", "grow", "erode", "distort", "pulse"];
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    timeline: Array.isArray(d.timeline)
+      ? d.timeline.filter((v): v is string => typeof v === "string" && ids.has(v)).slice(0, 32)
+      : [],
+    alphabet: alphabet(d.alphabet),
     nodes,
     activeId,
     mateId: typeof d.mateId === "string" && ids.has(d.mateId) && d.mateId !== activeId ? d.mateId : null,
@@ -153,6 +227,10 @@ export function parseSharedGlyph(raw: string): (GlyphSettings & { time: number }
       font: d.f,
       palette: d.pal,
       theme: d.th,
+      seed: d.seed,
+      duration: d.duration,
+      loop: d.loop,
+      locks: d.locks,
     });
     if (!glyph) return null;
     return {

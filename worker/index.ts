@@ -164,6 +164,10 @@ async function handleLogout(req: Request, env: Env): Promise<Response> {
   });
 }
 
+async function revision(raw: string | null) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw || ""));
+  return Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, "0")).join("");
+}
 async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname;
 
@@ -178,7 +182,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
 
     if (req.method === "GET") {
       const raw = await env.GG_KV.get("gallery:" + user.id);
-      return json({ gallery: raw ? JSON.parse(raw) : null });
+      return json({ gallery: raw ? JSON.parse(raw) : null, revision: await revision(raw) });
     }
     if (req.method === "PUT") {
       const body = await req.json().catch(() => null);
@@ -186,8 +190,17 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       if (!clean) return json({ error: "invalid" }, 400);
       const serialized = JSON.stringify(clean);
       if (serialized.length > 600000) return json({ error: "too_large" }, 413);
+      // KV is eventually consistent. This detects observed drift, not an atomic CAS.
+      const previous = await env.GG_KV.get("gallery:" + user.id);
+      const expected = req.headers.get("x-gallery-revision");
+      if (
+        expected
+          ? expected !== (await revision(previous))
+          : previous && JSON.parse(previous).schemaVersion === 2
+      )
+        return json({ error: "conflict" }, 409);
       await env.GG_KV.put("gallery:" + user.id, serialized);
-      return json({ ok: true });
+      return json({ ok: true, revision: await revision(serialized) });
     }
     return json({ error: "method_not_allowed" }, 405);
   }

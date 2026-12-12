@@ -48,7 +48,7 @@ describe("sanitizeGallery", () => {
   const good = { nodes: [{ id: "n1", char: "&", params: { weight: 0.5 } }], activeId: "n1" };
   it("accepts a well-formed doc", () => {
     expect(sanitizeGallery(good)).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       activeId: "n1",
       nodes: [{ id: "n1", char: "&", params: { weight: 0.5 } }],
     });
