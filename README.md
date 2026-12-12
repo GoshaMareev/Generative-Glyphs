@@ -1,86 +1,53 @@
-# Generative Glyphs — Hybrid Type Lab
+# Generative Glyphs · Type Lab 1.0
 
-A browser typography lab for exploring letterforms, preserving experiments as
-branches, and taking the result into another project. A font mask and an animated
-value-noise field drive five Canvas 2D renderers: Dots, Scanline, Ribbon, Contour
-and Hatch.
+A browser studio for exploring a letterform, breeding variants and exporting artwork or an entire alphabet. Start with a glyph, lock a few parameters, then save two variations and mix them. Rendering and file generation run locally.
 
-[Live demo](https://glyphs.mareevapps.com) ·
-[Technical breakdown: state, lineage and export (RU)](docs/technical-breakdown.md)
+[Studio](https://glyphs.mareevapps.com) · [Руководство](docs/guide.md) · [Архитектура](docs/technical-breakdown.md) · [Deployment](docs/deployment.md) · [Changelog](CHANGELOG.md)
 
-![Export panel showing actual pixel dimensions and the matching filename](docs/images/export-panel.png)
+![Lab with a dot field, contextual parameter controls and a two-parent lineage](docs/images/workspace.png)
 
-## What to explore
+## Try it
 
-- **Edit a working draft** with 11 genes, four fonts, custom ink/accent and hover
-  distortion. Freeze a frame, switch renderers with `1`–`5`, or enter focus mode.
-- **Preserve alternatives** with Fork, named/random Mutation and two-parent
-  Breed. Revisit committed nodes, compare them, rename them, re-parent them or
-  remove descendants. Undo/Redo keeps up to 60 snapshots.
-- **Resume an experiment** from local autosave. The versioned document preserves
-  the graph and current draft; the same validator protects local and cloud
-  restores. GitHub sign-in enables an optional per-user cloud gallery.
-- **Export a still or animation**, copy an animated embed, or share the current
-  glyph and its animation phase. Share links open a frozen draft and omit lineage.
+1. Choose Dots, Scanline, Ribbon, Contour or Hatch. Type up to six Unicode code points. Hover to warp the live preview. Double-click a slider to reset it.
+2. Lock a value and open **Variations**. Choose a 3 × 3 or 4 × 4 grid. Select two entries and save. Adjust Mix and use **Breed**. The diamond on a node selects a different mate.
+3. Star a node to keep it in Gallery. Change its name or color, zoom, pan or drag to re-parent. **Timeline** interpolates parameters between saved nodes sharing the current text, mode and typeface.
+4. Use **Project → Open JSON** to try [a four-keyframe ampersand](docs/examples/ampersand.json) or [a bilingual specimen](docs/examples/serif-series.json). Confirming an import downloads the current project as a backup before replacement.
+5. Open **Alphabet**, choose Noto Serif Variable for full Latin and Russian coverage, adjust individual characters and download the complete ZIP.
 
-## Export contract
+![Alphabet workspace with the Noto Serif example](docs/images/alphabet.png)
 
-| Output | Size / duration | Background and behavior |
-| --- | --- | --- |
-| PNG | 512, 1024 or 2048 px square | Transparent by default; optional theme background |
-| JPG | Same sizes | Always opaque, using the theme background |
-| GIF | 360 px square, 18 frames, 1.08 seconds | Opaque, 32-color palette derived from the selected colors |
-| Video | 512 px square, 3 seconds, 30 fps capture target | WebM when supported; MP4 or GIF fallback is reported |
-| Embed | Self-contained Canvas script | Simplified renderer with Instrument Serif; external font CSS |
-| Share link | Settings and animation phase in the URL hash | Opens in this lab; no server-side public document |
+## Output
 
-Still exports use the selected font and palette, exclude transient hover warp,
-and name files with their actual pixel size. Rendering is sampled at the output
-resolution, so a larger export is not a pixel-for-pixel upscale of the preview.
+| Format | Details |
+| --- | --- |
+| PNG / JPG | 512, 1024 or 2048 px. PNG supports transparency. JPG always has a background. |
+| SVG | Vector circles and polylines in a 1024-unit square, independent of fonts |
+| GIF | 360 px, 20 fps, 32 colors, opaque, 1–8 s |
+| Video | 512 px at a target 30 fps for 1–8 s. WebM, MP4 or GIF according to browser support |
+| PNG ZIP | 24 fps at the selected resolution for 1–8 s |
+| Embed | Standalone animated Canvas snippet with a glyph mask and the shared renderer |
+| Share link | One frozen frame with editable settings on import. No history or font file. |
+| Alphabet ZIP | One SVG and one 512 px PNG per glyph, two sheets and a JSON manifest |
 
-## Engineering evidence
+The stage and downloads share geometry. Hover is transient. Raster antialiasing and font masks vary by browser. Use Freeze for a specific composition. Uploaded fonts stay in IndexedDB and must be reconnected by file on a new device. The six built-in choices include two on-demand Fontshare families.
 
-The [technical breakdown](docs/technical-breakdown.md) follows an experiment
-through the draft, lineage graph, saved document and exported file. It explains
-the tradeoffs and regression fixes, including a GIF LZW code-width bug caught
-by an independent decoder.
+## Development
 
-- [Pure glyph model](src/glyph-core.ts): bounded genes, mutation, blending and ancestry traversal.
-- [Document boundary](src/lab-document.ts): schema compatibility, normalization and graph validation.
-- [Application](src/App.tsx): canvas lifecycle, history, persistence, cloud write queue and export.
-- [Worker](worker/index.ts): static assets, GitHub OAuth and per-user KV storage.
-- [Regression tests](src/App.test.tsx): lifecycle persistence, immediate Undo, draft ancestry, cloud races and export contracts.
+Use Node 24 and npm. Run the following from a clean checkout.
 
-The visual starting point was the imported “Generative Glyphs · Hybrid” design.
-This repository implements its interactions, rendering, persistence and export
-in React and TypeScript. Known limits and follow-up decisions are documented
-in the breakdown.
-
-## Run and verify
-
-```bash
+```sh
 npm ci
+npx playwright install
 npm run dev
+```
 
+The Vite server runs the local studio. Run `npm run dev:worker` for the built SPA and a local Worker with its own KV. OAuth is optional.
+
+```sh
 npm test
 npm run build
-npx wrangler deploy --dry-run
+npm run test:e2e
+npm run check
 ```
 
-Stack: React 19, TypeScript, Vite, Canvas 2D and Vitest; Cloudflare Worker + KV
-for optional authentication and sync. No runtime UI component library is used.
-`npm run dev` runs the local lab without the Worker; cloud features require the
-Worker environment.
-
-## Deploy
-
-`wrangler.toml` serves `dist` and routes `/auth/*` and `/api/*` to the Worker.
-GitHub OAuth requires the configured client ID and a `GITHUB_CLIENT_SECRET`
-secret; gallery documents and sessions use the `GG_KV` binding.
-
-```bash
-npm run deploy
-```
-
-For Cloudflare Workers Builds, use `npm run build` as the build command and
-`npx wrangler deploy` as the deploy command.
+The last command includes lint, formatting, type checking, unit and browser tests, the production build and a Wrangler dry run. See [deployment](docs/deployment.md) before enabling automatic publishing.

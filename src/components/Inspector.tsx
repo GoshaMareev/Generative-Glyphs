@@ -21,7 +21,7 @@ export function Range({ app, k }: { app: App; k: ParamKey }) {
     <div
       className={css.range}
       onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).tagName !== "BUTTON") change(DEFAULT_PARAMS[k]);
+        if (!(e.target as Element).closest("button")) change(DEFAULT_PARAMS[k]);
       }}
     >
       <label htmlFor={"gene-" + k}>{label}</label>

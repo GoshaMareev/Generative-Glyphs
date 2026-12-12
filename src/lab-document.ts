@@ -119,7 +119,7 @@ export function normalizeGlyph(value: unknown): GlyphSettings | null {
         : FONTS[0],
     seed: Math.floor(bounded(d.seed, 0, 4294967295, 5653)),
     loop: d.loop === true,
-    duration: bounded(d.duration, 1, 8, 3),
+    duration: Math.round(bounded(d.duration, 1, 8, 3)),
     locks: genes.filter((k) => Array.isArray(d.locks) && d.locks.includes(k)),
     palette: { ink: color(palette.ink), accent: color(palette.accent) },
   };

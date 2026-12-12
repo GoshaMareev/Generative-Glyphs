@@ -22,7 +22,7 @@ self.onmessage = ({
   for (let i = 0; i < count; i++) {
     const t = time + i / 20;
     const g = playing ? input(interpolate(doc, t)) : settings;
-    paint(ctx as unknown as CanvasRenderingContext2D, geometry(g, mask, t), size, bg);
+    paint(ctx, geometry(g, mask, t), size, bg);
     const rgba = ctx.getImageData(0, 0, size, size).data,
       indices = new Uint8Array(size * size);
     for (let j = 0; j < indices.length; j++) {

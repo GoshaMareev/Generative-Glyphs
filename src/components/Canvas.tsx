@@ -93,6 +93,7 @@ export function Canvas({ app, preview = false }: { app: App; preview?: boolean }
     const el = ref.current!,
       ctx = el.getContext("2d");
     if (!ctx) return;
+    const controlsTime = !preview || !document.querySelector("canvas[data-stage]");
     let id = 0,
       last = performance.now(),
       report = last,
@@ -100,7 +101,7 @@ export function Canvas({ app, preview = false }: { app: App; preview?: boolean }
     function draw() {
       if (!ctx || document.hidden) return;
       const now = performance.now();
-      if (!preview && !app.state.frozen) app.t += Math.min(0.08, (now - last) / 1000);
+      if (controlsTime && !app.state.frozen) app.t += Math.min(0.08, (now - last) / 1000);
       last = now;
       const size = Math.max(1, Math.round(el.clientWidth * Math.min(2, devicePixelRatio)));
       if (el.width !== size || el.height !== size) el.width = el.height = size;

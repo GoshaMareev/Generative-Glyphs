@@ -352,7 +352,7 @@ export function Studio({ app }: { app: App }) {
                 <small>00 · Renderer</small>
                 {MODE_LIST.map((m, i) => (
                   <button key={m.m} aria-pressed={s.mode === m.m} onClick={() => mode(m.m)}>
-                    <Preview glyph={{ ...s, mode: m.m, char: "G" }} />
+                    <Preview glyph={{ ...s, mode: m.m }} />
                     <span>
                       {m.t}
                       <small>{m.d}</small>

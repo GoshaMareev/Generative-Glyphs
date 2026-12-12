@@ -6,6 +6,16 @@ import { nodeGlyph } from "../engine/renderer";
 import { Preview } from "./Canvas";
 import css from "./studio.module.css";
 
+function connection(parent: { x: number; y: number }, x: number, y: number) {
+  const left = parent.x + 64,
+    from = parent.y + 31,
+    to = y + 31;
+  if (x - parent.x <= 140) return `M${left} ${from} C${left + 45} ${from} ${x - 44} ${to} ${x} ${to}`;
+  const lane = from === to ? from + 56 : Math.max(from, to);
+  const first = lane - from,
+    second = to - lane;
+  return `M${left} ${from} c30 0 24 ${first} 58 ${first} H${x - 58} c34 0 28 ${second} 58 ${second}`;
+}
 export function Lineage({ app, compare }: { app: App; compare: () => void }) {
   const s = app.state,
     scroll = useRef<HTMLDivElement>(null);
@@ -120,39 +130,7 @@ export function Lineage({ app, compare }: { app: App; compare: () => void }) {
                   return (
                     <path
                       key={node.id + "-" + i}
-                      d={
-                        x - p.x > 140
-                          ? "M" +
-                            (p.x + 64) +
-                            " " +
-                            (p.y + 31) +
-                            " q30 0 30 " +
-                            (p.y < y ? 20 : -20) +
-                            " V" +
-                            (Math.max(p.y, y) + 76) +
-                            " H" +
-                            (x - 24) +
-                            " V" +
-                            (y + 31) +
-                            " H" +
-                            x
-                          : "M" +
-                            (p.x + 64) +
-                            " " +
-                            (p.y + 31) +
-                            " C" +
-                            (p.x + 109) +
-                            " " +
-                            (p.y + 31) +
-                            " " +
-                            (x - 44) +
-                            " " +
-                            (y + 31) +
-                            " " +
-                            x +
-                            " " +
-                            (y + 31)
-                      }
+                      d={connection(p, x, y)}
                       fill="none"
                       stroke={node.color || (i ? "var(--accent)" : "var(--rule)")}
                       strokeWidth="1.6"

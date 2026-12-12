@@ -1,3 +1,4 @@
+import { serialized } from "./document";
 import type { LabDocument } from "../lab-document";
 export class History {
   private stack: LabDocument[] = [];
@@ -7,7 +8,7 @@ export class History {
     this.cursor = 0;
   }
   add(d: LabDocument) {
-    if (JSON.stringify(this.stack[this.cursor]) === JSON.stringify(d)) return false;
+    if (this.stack[this.cursor] && serialized(this.stack[this.cursor]) === serialized(d)) return false;
     this.stack = [...this.stack.slice(0, this.cursor + 1), d].slice(-60);
     this.cursor = this.stack.length - 1;
     return true;
