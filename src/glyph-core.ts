@@ -29,6 +29,11 @@ export interface GNode {
   mode: Mode;
   params: Params;
   label?: string;
+  font?: string;
+  palette?: Palette;
+  seed?: number;
+  favorite?: boolean;
+  color?: string;
 }
 
 export interface Theme {
@@ -204,11 +209,11 @@ export function applyMutation(p: Params, kind: string, rnd: () => number = Math.
       q.pulse = c(q.pulse + 0.2);
       break;
     default:
-      (["strength", "flow", "weight", "spikes", "speed", "maxwarp", "contrast", "density"] as ParamKey[]).forEach(
-        (k) => {
-          q[k] = c(0.2 + rnd() * 0.7);
-        },
-      );
+      (
+        ["strength", "flow", "weight", "spikes", "speed", "maxwarp", "contrast", "density"] as ParamKey[]
+      ).forEach((k) => {
+        q[k] = c(0.2 + rnd() * 0.7);
+      });
   }
   return q;
 }

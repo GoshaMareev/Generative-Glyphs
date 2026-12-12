@@ -1,0 +1,773 @@
+.studio {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    13px "Noto Sans Variable",
+    sans-serif;
+  --sub: color-mix(in srgb, var(--ink) 64%, var(--panel));
+  --rule: color-mix(in srgb, var(--ink) 32%, var(--panel));
+  scrollbar-color: var(--lineStrong) transparent;
+  scrollbar-width: thin;
+}
+.top {
+  padding: 13px 24px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+.brand,
+.tools,
+.top nav,
+.actions,
+.row,
+.choices,
+.banner,
+.mobile,
+.tree section > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.brand {
+  font-size: 16px;
+  letter-spacing: -0.04em;
+  font-weight: 720;
+  gap: 12px;
+  white-space: nowrap;
+}
+.brand b {
+  font:
+    29px "Instrument Serif",
+    serif;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  width: 38px;
+  height: 38px;
+}
+.brand small {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.17em;
+  margin-top: 2px;
+}
+.top nav {
+  padding: 3px;
+  background: var(--panel2);
+  border-radius: 40px;
+  border: 1px solid var(--line);
+}
+.top nav button {
+  border-radius: 30px;
+  padding: 6px 14px;
+  font-size: 12px;
+}
+.tools {
+  justify-content: end;
+}
+.primary,
+.primary:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--panel);
+  padding: 10px 17px;
+}
+.primary:hover:not(:disabled) {
+  opacity: 0.85;
+}
+.banner {
+  padding: 10px 20px;
+  background: var(--panel2);
+  justify-content: center;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+.banner button,
+.choices button,
+.row button {
+  border-color: var(--lineStrong);
+}
+.workspace {
+  display: grid;
+  grid-template-columns: clamp(200px, 17.5vw, 274px) minmax(0, 1fr) clamp(286px, 23vw, 360px);
+  min-height: 0;
+  flex: 1;
+}
+.studio[data-focus="true"] .workspace {
+  grid-template-columns: 1fr;
+}
+.workspace aside {
+  min-height: 0;
+  overflow: auto;
+}
+.modes {
+  padding: 20px 16px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.modes > small {
+  margin: 0 0 7px 4px;
+}
+.modes > button {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  font-weight: 620;
+  padding: 5px 10px 5px 4px;
+  min-height: 62px;
+}
+.modes > button > small {
+  margin-left: auto;
+}
+.modes > button[aria-pressed="true"],
+.node button:first-child[aria-pressed="true"] {
+  background: var(--field);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--ink);
+}
+.modes > button[aria-pressed="true"]:hover,
+.node button:first-child[aria-pressed="true"]:hover {
+  background: var(--field);
+}
+.modes canvas {
+  width: clamp(46px, 4.4vw, 72px);
+}
+.modes span small {
+  display: block;
+  margin-top: 3px;
+  letter-spacing: 0.02em;
+  font-size: 10px;
+  text-transform: none;
+}
+.account {
+  margin-top: auto;
+  padding: 15px 4px 0;
+  display: grid;
+  gap: 8px;
+}
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+  overflow: hidden;
+  min-height: 0;
+  container-type: size;
+}
+.stage canvas {
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+}
+.readout {
+  position: absolute;
+  inset: 20px;
+  pointer-events: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: space-between;
+  font:
+    10px "Geist Mono",
+    monospace;
+  text-transform: uppercase;
+  color: var(--sub);
+  letter-spacing: 0.09em;
+}
+.readout span:nth-child(even) {
+  text-align: right;
+}
+.readout i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.inspector {
+  border-left: 1px solid var(--line);
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 10px;
+  padding: 18px;
+}
+.fields label {
+  font:
+    10px "Geist Mono",
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--sub);
+  min-width: 0;
+}
+.fields input,
+.fields select {
+  color: var(--ink);
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  font:
+    13px "Noto Sans Variable",
+    sans-serif;
+  height: 40px;
+}
+.fields input {
+  font:
+    22px "Instrument Serif",
+    serif;
+}
+.inspector details {
+  border-block-start: 1px solid var(--line);
+  padding: 0 18px 10px;
+}
+.inspector summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 650;
+  padding: 12px 0 4px;
+  font-size: 14px;
+}
+.inspector summary small {
+  margin-right: 12px;
+}
+.inspector summary:after {
+  content: "+";
+  float: right;
+}
+.inspector details[open] summary:after {
+  content: "−";
+}
+.range {
+  display: grid;
+  grid-template-columns: 1fr 64px 24px;
+  align-items: center;
+  margin-top: 7px;
+}
+.range input[type="range"] {
+  grid-column: 1/-1;
+  width: 100%;
+}
+.range input[type="number"] {
+  font:
+    11px "Geist Mono",
+    monospace;
+  border: none;
+  background: none;
+  text-align: right;
+  padding: 4px;
+  appearance: textfield;
+}
+.range input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.range button {
+  padding: 3px;
+  color: var(--sub);
+  display: grid;
+  place-items: center;
+}
+.range button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+.row {
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+}
+.inspector > .row {
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+}
+.row label,
+.actions label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  text-transform: capitalize;
+}
+.actions {
+  border-block: 1px solid var(--line);
+  padding: 9px 20px;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.actions button,
+.actions select,
+.tree section button {
+  border: 1px solid var(--lineStrong);
+}
+.actions button[title="Undo"] {
+  margin-left: auto;
+}
+.actions label input {
+  width: 88px;
+}
+.actions .mutate,
+.actions .mutate:hover {
+  background: var(--accent);
+  color: white;
+  padding-inline: 18px;
+}
+.tree {
+  height: clamp(154px, 23vh, 236px);
+  display: flex;
+  flex-shrink: 0;
+  background: var(--panel2);
+}
+.tree section {
+  flex-shrink: 0;
+  width: 192px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 18px;
+  gap: 7px;
+  border-right: 1px solid var(--line);
+}
+.tree section strong {
+  font-size: 15px;
+}
+.tree section button {
+  font-size: 11px;
+  padding: 5px 8px;
+}
+.tree section strong small {
+  color: var(--accent);
+}
+.scroller {
+  flex: 1;
+  overflow: auto;
+  cursor: grab;
+}
+.node {
+  position: absolute;
+  width: 64px;
+  text-align: center;
+}
+.node button:first-child {
+  width: 64px;
+  height: 64px;
+  padding: 1px;
+  background: var(--field);
+  border: 1px solid var(--lineStrong);
+  border-radius: 10px;
+}
+.node span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font:
+    10px "Geist Mono",
+    monospace;
+  color: var(--sub);
+  margin-top: 4px;
+}
+.node button:nth-of-type(2) {
+  position: absolute;
+  right: -13px;
+  top: -9px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--lineStrong);
+}
+.node button:nth-of-type(2)[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--panel);
+  z-index: 10;
+  white-space: normal;
+}
+.export,
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 310px);
+  gap: 20px;
+}
+.export .stage {
+  min-height: 340px;
+  border-radius: 10px;
+}
+.choices {
+  flex-wrap: wrap;
+}
+.compare {
+  grid-template-columns: 1fr 1fr;
+}
+.compare canvas {
+  background: var(--stage);
+}
+.gallery {
+  flex: 1;
+  overflow: auto;
+  padding: 32px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 15px;
+  margin-top: 20px;
+}
+.cards button {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  padding: 12px;
+}
+.cards canvas {
+  width: 100%;
+  margin-bottom: 9px;
+}
+.mobile {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .top {
+    display: flex;
+    padding: 10px;
+    gap: 4px;
+  }
+  .top button {
+    padding: 6px;
+  }
+  .brand {
+    font-size: 14px;
+  }
+  .tools {
+    gap: 2px;
+  }
+  .modes {
+    padding: 16px 9px;
+  }
+}
+@media (max-width: 820px) {
+  .top {
+    flex-wrap: wrap;
+  }
+  .top nav button {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .brand {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .brand b {
+    width: 29px;
+    height: 29px;
+    font-size: 21px;
+  }
+  .brand small {
+    font-size: 8px;
+  }
+  .tools {
+    flex: auto;
+    justify-content: space-around;
+    gap: 4px;
+  }
+  .tools button {
+    font-size: 12px;
+  }
+  .workspace {
+    display: flex;
+    flex-direction: column;
+  }
+  .workspace aside,
+  .tree {
+    display: none;
+  }
+  .stage {
+    flex: 1;
+  }
+  .readout {
+    inset: 10px;
+    font-size: 9px;
+  }
+  .studio[data-sheet="Style"] .modes,
+  .studio[data-sheet="Adjust"] .inspector,
+  .studio[data-sheet="Tree"] .tree {
+    display: block;
+    height: clamp(140px, 34dvh, 360px);
+    border-top: 1px solid var(--line);
+    flex-shrink: 0;
+    order: 2;
+    overflow: auto;
+  }
+  .studio[data-sheet="Tree"] .tree {
+    display: flex;
+    flex-direction: column;
+  }
+  .tree section {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: start;
+    overflow: auto;
+    padding: 6px;
+  }
+  .tree strong {
+    display: none;
+  }
+  .modes > button {
+    width: 100%;
+    margin-bottom: 7px;
+  }
+  .actions {
+    padding: 6px;
+    gap: 4px;
+    order: 3;
+  }
+  .actions button,
+  .actions select,
+  .actions .mutate {
+    font-size: 12px;
+    padding: 8px 7px;
+  }
+  .mobile {
+    display: flex;
+    order: 4;
+    justify-content: space-evenly;
+    padding: 6px 0 max(6px, env(safe-area-inset-bottom));
+  }
+  .export {
+    grid-template-columns: 1fr;
+  }
+  .export .stage {
+    min-height: 32dvh;
+  }
+  .gallery {
+    padding: 14px;
+  }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+.node span {
+  background: var(--panel2);
+}
+@media (min-height: 820px) and (min-width: 821px) {
+  .tree {
+    min-height: 200px;
+  }
+}
+@media (max-height: 660px) and (min-width: 821px) {
+  .tree {
+    height: 134px;
+  }
+  .top {
+    padding-block: 6px;
+  }
+}
+.grid {
+  display: grid;
+  gap: 10px;
+}
+.grid button {
+  border: 1px solid var(--lineStrong);
+  padding: 0;
+  position: relative;
+  background: var(--stage);
+  min-width: 0;
+  display: grid;
+  place-items: center;
+}
+.grid button[aria-pressed="true"],
+.grid button[aria-pressed="true"]:hover {
+  border-color: var(--accent);
+  background: var(--panel2);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.grid canvas {
+  width: min(100%, 17dvh);
+}
+.grid small {
+  position: absolute;
+  left: 6px;
+  top: 4px;
+}
+.row input[type="file"] {
+  max-width: 210px;
+}
+@media (max-width: 820px) {
+  .actions select {
+    max-width: 80px;
+  }
+  .grid {
+    gap: 5px;
+  }
+  .grid small {
+    font-size: 8px;
+  }
+  .tools button {
+    padding-inline: 5px;
+  }
+}
+.upload {
+  font-size: 12px;
+  margin: -10px 10px 8px;
+  display: block;
+  color: var(--sub);
+}
+.alphabet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 312px;
+  min-height: 0;
+  flex: 1;
+}
+.alphabet aside,
+.specimen {
+  padding: 22px;
+  overflow: auto;
+}
+.alphabet aside {
+  border-left: 1px solid var(--line);
+}
+.alphabet label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-transform: capitalize;
+}
+.alphabet textarea {
+  background: var(--field);
+  color: var(--ink);
+  font:
+    13px "Geist Mono",
+    monospace;
+  resize: vertical;
+  border: 1px solid var(--lineStrong);
+  border-radius: 8px;
+  padding: 10px;
+}
+.specimen header {
+  margin-bottom: 18px;
+}
+.sheet {
+  display: grid;
+  overflow: auto;
+  border-radius: 10px;
+}
+.sheet button,
+.sheet button[aria-pressed="true"],
+.sheet button[aria-pressed="true"]:hover {
+  background: none;
+  min-width: 0;
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+}
+.sheet button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.sheet button:hover:not(:disabled) {
+  border-color: var(--rule);
+}
+.sheet canvas {
+  width: 100%;
+}
+@media (max-width: 970px) {
+  .top {
+    flex-wrap: wrap;
+  }
+  .tools {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 820px) {
+  .alphabet {
+    display: flex;
+    flex-direction: column;
+  }
+  .alphabet aside,
+  .specimen {
+    padding: 12px;
+  }
+  .alphabet aside {
+    flex: 1;
+    border-top: 1px solid var(--line);
+  }
+  .specimen {
+    height: 43%;
+  }
+  .top nav {
+    gap: 1px;
+  }
+  .top nav button {
+    padding-inline: 6px;
+  }
+}
+
+.actions > * {
+  flex-shrink: 0;
+}
+@media (max-width: 820px) {
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible;
+    gap: 5px;
+  }
+  .actions > select {
+    max-width: 100%;
+    width: 100%;
+    padding-inline: 2px;
+  }
+  .actions button[title="Undo"] {
+    margin-left: 0;
+  }
+  .actions > button,
+  .actions > .mutate {
+    padding: 7px 2px;
+    font-size: 11px;
+  }
+  .actions > label {
+    grid-column: 1/-1;
+    grid-row: 3;
+    justify-content: center;
+  }
+  .actions > label input {
+    width: 55%;
+  }
+  .studio[data-sheet="Tree"] .tree,
+  .studio[data-sheet="Adjust"] .inspector,
+  .studio[data-sheet="Style"] .modes {
+    height: min(34dvh, 310px);
+  }
+}
+@media (max-height: 570px) and (max-width: 820px) {
+  .studio[data-sheet="Tree"] .tree,
+  .studio[data-sheet="Adjust"] .inspector,
+  .studio[data-sheet="Style"] .modes {
+    height: 28dvh;
+  }
+  .actions {
+    display: flex;
+    overflow: auto;
+  }
+  .actions > * {
+    min-width: 66px;
+  }
+}

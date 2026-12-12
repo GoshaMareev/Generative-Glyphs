@@ -1,8 +1,7 @@
 # Cloudflare Worker for Generative Glyphs.
 # Serves the Vite build in ./dist (ASSETS binding) and handles GitHub OAuth +
 # the per-user cloud gallery under /auth/* and /api/*. Bound to the custom
-# subdomain. Deploy with `npm run deploy`, or via Cloudflare Workers Builds
-# (`npm run build && npx wrangler deploy`) on every push.
+# subdomain. Use a single deploy runner. See docs/deployment.md.
 name = "generative-glyphs"
 main = "worker/index.ts"
 compatibility_date = "2025-06-01"

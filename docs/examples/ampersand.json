@@ -1,0 +1,307 @@
+{
+  "schemaVersion": 2,
+  "nodes": [
+    {
+      "id": "n1",
+      "char": "&",
+      "mode": "dots",
+      "params": {
+        "scale": 0.42,
+        "strength": 0.55,
+        "flow": 0.42,
+        "weight": 0.6,
+        "contrast": 0.5,
+        "spikes": 0.32,
+        "speed": 0.5,
+        "pulse": 0.4,
+        "legibility": 0.72,
+        "maxwarp": 0.5,
+        "density": 0.5
+      },
+      "font": "Instrument Serif",
+      "palette": {
+        "ink": "",
+        "accent": ""
+      },
+      "seed": 5653,
+      "favorite": false,
+      "color": "",
+      "kind": "root",
+      "parent": null,
+      "parent2": null
+    },
+    {
+      "id": "n2",
+      "char": "G",
+      "mode": "contour",
+      "params": {
+        "scale": 0.42,
+        "strength": 0.5,
+        "flow": 0.42,
+        "weight": 0.7,
+        "contrast": 0.5,
+        "spikes": 0.4,
+        "speed": 0.5,
+        "pulse": 0.4,
+        "legibility": 0.72,
+        "maxwarp": 0.5,
+        "density": 0.5
+      },
+      "font": "Instrument Serif",
+      "palette": {
+        "ink": "",
+        "accent": ""
+      },
+      "seed": 5653,
+      "favorite": false,
+      "color": "",
+      "kind": "grow",
+      "parent": "n1",
+      "parent2": null
+    },
+    {
+      "id": "n3",
+      "char": "R",
+      "mode": "scan",
+      "params": {
+        "scale": 0.42,
+        "strength": 0.7,
+        "flow": 0.42,
+        "weight": 0.55,
+        "contrast": 0.5,
+        "spikes": 0.32,
+        "speed": 0.5,
+        "pulse": 0.4,
+        "legibility": 0.72,
+        "maxwarp": 0.5,
+        "density": 0.6
+      },
+      "font": "Instrument Serif",
+      "palette": {
+        "ink": "",
+        "accent": ""
+      },
+      "seed": 5653,
+      "favorite": false,
+      "color": "",
+      "kind": "distort",
+      "parent": "n2",
+      "parent2": null
+    },
+    {
+      "id": "n4",
+      "char": "a",
+      "mode": "ribbon",
+      "params": {
+        "scale": 0.42,
+        "strength": 0.5,
+        "flow": 0.42,
+        "weight": 0.5,
+        "contrast": 0.5,
+        "spikes": 0.32,
+        "speed": 0.5,
+        "pulse": 0.4,
+        "legibility": 0.72,
+        "maxwarp": 0.5,
+        "density": 0.55
+      },
+      "font": "Instrument Serif",
+      "palette": {
+        "ink": "",
+        "accent": ""
+      },
+      "seed": 5653,
+      "favorite": false,
+      "color": "",
+      "kind": "soften",
+      "parent": "n2",
+      "parent2": null
+    },
+    {
+      "id": "n5",
+      "char": "@",
+      "mode": "dots",
+      "params": {
+        "scale": 0.42,
+        "strength": 0.5,
+        "flow": 0.42,
+        "weight": 0.55,
+        "contrast": 0.5,
+        "spikes": 0.8,
+        "speed": 0.5,
+        "pulse": 0.4,
+        "legibility": 0.72,
+        "maxwarp": 0.5,
+        "density": 0.5
+      },
+      "font": "Instrument Serif",
+      "palette": {
+        "ink": "",
+        "accent": ""
+      },
+      "seed": 5653,
+      "favorite": false,
+      "color": "",
+      "kind": "pulse",
+      "parent": "n3",
+      "parent2": null
+    },
+    {
+      "id": "n6",
+      "char": "8",
+      "mode": "contour",
+      "params": {
+        "scale": 0.42,
+        "strength": 0.5,
+        "flow": 0.42,
+        "weight": 0.55,
+        "contrast": 0.5,
+        "spikes": 0.32,
+        "speed": 0.5,
+        "pulse": 0.4,
+        "legibility": 0.72,
+        "maxwarp": 0.5,
+        "density": 0.5
+      },
+      "font": "Instrument Serif",
+      "palette": {
+        "ink": "",
+        "accent": ""
+      },
+      "seed": 5653,
+      "favorite": false,
+      "color": "",
+      "kind": "breed",
+      "parent": "n4",
+      "parent2": "n5"
+    },
+    {
+      "id": "n7",
+      "parent": "n1",
+      "parent2": null,
+      "kind": "variant",
+      "params": {
+        "scale": 0.5474865365684964,
+        "strength": 0.7687463563622441,
+        "flow": 0.6457347920285537,
+        "weight": 0.5721122561313677,
+        "contrast": 0.4137615567503963,
+        "spikes": 0.5775479925614782,
+        "speed": 0.46472932209144346,
+        "pulse": 0.2957258587796241,
+        "legibility": 0.3905293361614458,
+        "maxwarp": 0.527265187576413,
+        "density": 0.4326608809898608
+      },
+      "char": "&",
+      "font": "Instrument Serif",
+      "mode": "dots",
+      "seed": 5653,
+      "palette": {
+        "ink": "",
+        "accent": ""
+      },
+      "favorite": false,
+      "color": ""
+    },
+    {
+      "id": "n8",
+      "parent": "n1",
+      "parent2": null,
+      "kind": "variant",
+      "params": {
+        "scale": 0.16976813243515787,
+        "strength": 0.37260607522446665,
+        "flow": 0.33427393294801006,
+        "weight": 0.46565121405990795,
+        "contrast": 0.4527281817491166,
+        "spikes": 0.5414939959130716,
+        "speed": 0.36595813307911157,
+        "pulse": 0.16908581354422494,
+        "legibility": 0.5192338833799586,
+        "maxwarp": 0.38387443584040737,
+        "density": 0.6491368760017212
+      },
+      "char": "&",
+      "font": "Instrument Serif",
+      "mode": "dots",
+      "seed": 5653,
+      "palette": {
+        "ink": "",
+        "accent": ""
+      },
+      "favorite": false,
+      "color": ""
+    },
+    {
+      "id": "n9",
+      "parent": "n8",
+      "parent2": "n7",
+      "kind": "breed",
+      "params": {
+        "scale": 0.35862733450182716,
+        "strength": 0.5706762157933554,
+        "flow": 0.49000436248828183,
+        "weight": 0.5188817350956378,
+        "contrast": 0.43324486924975647,
+        "spikes": 0.5595209942372749,
+        "speed": 0.4153437275852775,
+        "pulse": 0.2324058361619245,
+        "legibility": 0.4548816097707022,
+        "maxwarp": 0.4555698117084102,
+        "density": 0.540898878495791
+      },
+      "char": "&",
+      "font": "Instrument Serif",
+      "mode": "dots",
+      "seed": 5653,
+      "palette": {
+        "ink": "",
+        "accent": ""
+      },
+      "favorite": true,
+      "color": ""
+    }
+  ],
+  "activeId": "n9",
+  "mateId": "n7",
+  "char": "&",
+  "mode": "dots",
+  "params": {
+    "scale": 0.35862733450182716,
+    "strength": 0.5706762157933554,
+    "flow": 0.49000436248828183,
+    "weight": 0.5188817350956378,
+    "contrast": 0.43324486924975647,
+    "spikes": 0.5595209942372749,
+    "speed": 0.4153437275852775,
+    "pulse": 0.2324058361619245,
+    "legibility": 0.4548816097707022,
+    "maxwarp": 0.4555698117084102,
+    "density": 0.540898878495791
+  },
+  "mut": "random",
+  "theme": "light",
+  "palette": {
+    "ink": "",
+    "accent": ""
+  },
+  "font": "Instrument Serif",
+  "seed": 5653,
+  "duration": 5,
+  "loop": true,
+  "locks": [],
+  "timeline": [
+    "n1",
+    "n7",
+    "n8",
+    "n9"
+  ],
+  "alphabet": {
+    "chars": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789",
+    "columns": 12,
+    "gap": 12,
+    "background": true,
+    "overrides": {}
+  }
+}

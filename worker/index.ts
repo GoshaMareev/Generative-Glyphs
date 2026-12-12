@@ -96,9 +96,11 @@ async function handleCallback(req: Request, env: Env, url: URL): Promise<Respons
       redirect_uri: url.origin + "/auth/callback",
     }),
   });
-  const tokenData = (await tokenRes.json().catch(() => null)) as
-    | { access_token?: string; error?: string; error_description?: string }
-    | null;
+  const tokenData = (await tokenRes.json().catch(() => null)) as {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+  } | null;
   const token = tokenData?.access_token;
   if (!token) {
     console.log("callback: token exchange failed", {
@@ -111,11 +113,18 @@ async function handleCallback(req: Request, env: Env, url: URL): Promise<Respons
 
   // Read the profile once, then discard the token.
   const userRes = await fetch("https://api.github.com/user", {
-    headers: { authorization: "Bearer " + token, "user-agent": "generative-glyphs", accept: "application/vnd.github+json" },
+    headers: {
+      authorization: "Bearer " + token,
+      "user-agent": "generative-glyphs",
+      accept: "application/vnd.github+json",
+    },
   });
-  const gh = (await userRes.json().catch(() => null)) as
-    | { id: number; login: string; name: string | null; avatar_url: string }
-    | null;
+  const gh = (await userRes.json().catch(() => null)) as {
+    id: number;
+    login: string;
+    name: string | null;
+    avatar_url: string;
+  } | null;
   if (!gh || typeof gh.id !== "number") {
     console.log("callback: user fetch failed", { status: userRes.status });
     return Response.redirect(url.origin + "/?auth=error&r=user", 302);
@@ -129,10 +138,18 @@ async function handleCallback(req: Request, env: Env, url: URL): Promise<Respons
   const headers = new Headers({ location: url.origin + "/?auth=ok" });
   headers.append(
     "set-cookie",
-    serializeCookie(SESSION_COOKIE, sid, { httpOnly: true, secure: true, sameSite: "Lax", maxAge: SESSION_TTL }),
+    serializeCookie(SESSION_COOKIE, sid, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "Lax",
+      maxAge: SESSION_TTL,
+    }),
   );
   // Clear the transient state cookie.
-  headers.append("set-cookie", serializeCookie(STATE_COOKIE, "", { httpOnly: true, secure: true, maxAge: 0 }));
+  headers.append(
+    "set-cookie",
+    serializeCookie(STATE_COOKIE, "", { httpOnly: true, secure: true, maxAge: 0 }),
+  );
   return new Response(null, { status: 302, headers });
 }
 
@@ -141,10 +158,16 @@ async function handleLogout(req: Request, env: Env): Promise<Response> {
   if (sid) await env.GG_KV.delete("sess:" + sid);
   return new Response(null, {
     status: 204,
-    headers: { "set-cookie": serializeCookie(SESSION_COOKIE, "", { httpOnly: true, secure: true, maxAge: 0 }) },
+    headers: {
+      "set-cookie": serializeCookie(SESSION_COOKIE, "", { httpOnly: true, secure: true, maxAge: 0 }),
+    },
   });
 }
 
+async function revision(raw: string | null) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw || ""));
+  return Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, "0")).join("");
+}
 async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname;
 
@@ -159,7 +182,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
 
     if (req.method === "GET") {
       const raw = await env.GG_KV.get("gallery:" + user.id);
-      return json({ gallery: raw ? JSON.parse(raw) : null });
+      return json({ gallery: raw ? JSON.parse(raw) : null, revision: await revision(raw) });
     }
     if (req.method === "PUT") {
       const body = await req.json().catch(() => null);
@@ -167,8 +190,17 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       if (!clean) return json({ error: "invalid" }, 400);
       const serialized = JSON.stringify(clean);
       if (serialized.length > 600000) return json({ error: "too_large" }, 413);
+      // KV is eventually consistent. This detects observed drift, not an atomic CAS.
+      const previous = await env.GG_KV.get("gallery:" + user.id);
+      const expected = req.headers.get("x-gallery-revision");
+      if (
+        expected
+          ? expected !== (await revision(previous))
+          : previous && JSON.parse(previous).schemaVersion === 2
+      )
+        return json({ error: "conflict" }, 409);
       await env.GG_KV.put("gallery:" + user.id, serialized);
-      return json({ ok: true });
+      return json({ ok: true, revision: await revision(serialized) });
     }
     return json({ error: "method_not_allowed" }, 405);
   }
@@ -189,7 +221,7 @@ export default {
       if (p === "/auth/callback") return await handleCallback(req, env, url);
       if (p === "/auth/logout") return await handleLogout(req, env);
       if (p.startsWith("/api/")) return await handleApi(req, env, url);
-    } catch (e) {
+    } catch {
       return json({ error: "server_error" }, 500);
     }
     // Everything else is the static SPA.

@@ -1,0 +1,73 @@
+name: Lab
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps
+      - run: npm run check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+  publish:
+    needs: check
+    if: vars.GLYPHS_DEPLOY == 'actions' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    environment: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+    concurrency: glyphs-${{ github.event.pull_request.number || 'production' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Deploy tested assets and Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_KV_ID: ${{ vars.PREVIEW_KV_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            npx wrangler deploy
+          else
+            node scripts/preview.mjs
+            npx wrangler deploy --config wrangler.preview.json
+          fi
+  cleanup:
+    if: github.event.action == 'closed' && vars.GLYPHS_DEPLOY == 'actions' && github.event.pull_request.head.repo.full_name == github.repository
+    environment: preview
+    runs-on: ubuntu-latest
+    concurrency: glyphs-${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: node scripts/preview.mjs && npx wrangler delete --config wrangler.preview.json --force
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_KV_ID: ${{ vars.PREVIEW_KV_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}

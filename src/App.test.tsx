@@ -2,6 +2,8 @@ import React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import * as renderer from "./engine/renderer";
+vi.mock("./components/Studio", () => ({ Studio: () => null }));
 import { initialNodes, P } from "./glyph-core";
 import { normalizeDocument, parseDocument, SAVE_KEY } from "./lab-document";
 import { fetchGallery, fetchMe, saveGallery } from "./auth";
@@ -15,7 +17,9 @@ vi.mock("./auth", () => ({
 
 async function mount() {
   const ref = React.createRef<App>();
-  await act(async () => { render(<App ref={ref} />); });
+  await act(async () => {
+    render(<App ref={ref} />);
+  });
   return ref.current!;
 }
 
@@ -28,9 +32,6 @@ beforeEach(() => {
   vi.mocked(fetchGallery).mockResolvedValue({ ok: true, gallery: null });
   vi.mocked(saveGallery).mockClear();
   vi.mocked(saveGallery).mockResolvedValue(true);
-  for (const method of ["startLoop", "paintGallery", "paintExport", "paintTree", "paintCompare"] as const) {
-    vi.spyOn(App.prototype, method).mockImplementation(() => {});
-  }
 });
 
 afterEach(() => {
@@ -56,7 +57,9 @@ describe("video recording lifecycle", () => {
       ondataavailable: ((event: { data: Blob }) => void) | null = null;
       onstop: (() => void) | null = null;
       onerror: (() => void) | null = null;
-      start() { this.state = "recording"; }
+      start() {
+        this.state = "recording";
+      }
       stop() {
         this.state = "inactive";
         this.ondataavailable?.({ data: new Blob(["video"]) });
@@ -67,7 +70,9 @@ describe("video recording lifecycle", () => {
     return stopTrack;
   }
 
-  afterEach(() => { Reflect.deleteProperty(HTMLCanvasElement.prototype, "captureStream"); });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLCanvasElement.prototype, "captureStream");
+  });
 
   it("freezes the starting appearance, uses recorder MIME and releases tracks on completion", async () => {
     const app = await mount();
@@ -80,7 +85,10 @@ describe("video recording lifecycle", () => {
     act(() => app.setState({ font: "General Sans", palette: { ink: "#000000", accent: "#ffffff" } }));
     act(() => vi.advanceTimersByTime(3100));
     expect(paint.mock.calls.length).toBeGreaterThan(1);
-    expect(paint.mock.calls.at(-1)?.[8]).toMatchObject({ font: "Geist Mono", palette: { ink: "#123456", accent: "#abcdef" } });
+    expect(paint.mock.calls.at(-1)?.[8]).toMatchObject({
+      font: "Geist Mono",
+      palette: { ink: "#123456", accent: "#abcdef" },
+    });
     expect(download.mock.calls[0][0].type).toBe("video/mp4");
     expect(download.mock.calls[0][1]).toMatch(/\.mp4$/);
     expect(stop).toHaveBeenCalledOnce();
@@ -130,7 +138,12 @@ describe("state and history", () => {
 
   it("reports failed local storage and retries without claiming a successful write", async () => {
     const app = await mount();
-    const set = vi.spyOn(localStorage, "setItem").mockImplementationOnce(() => { throw new Error("quota"); });
+    const set = vi
+      .spyOn(localStorage, "setItem")
+      .mockClear()
+      .mockImplementationOnce(() => {
+        throw new Error("quota");
+      });
     act(() => app.persistLocal());
     expect(app.state.storageError).toBe(true);
     expect(app._lastSaved).toBe("");
@@ -141,9 +154,19 @@ describe("state and history", () => {
   });
 
   it("preserves an opened share while cloud state loads", async () => {
-    window.history.replaceState(null, "", "/#g=" + encodeURIComponent(JSON.stringify({ c: "Q", p: P(), t: 2.5 })));
-    vi.mocked(fetchMe).mockResolvedValue({ configured: true, user: { login: "test", name: null, avatar: "https://example.test/avatar.png" } });
-    vi.mocked(fetchGallery).mockResolvedValue({ ok: true, gallery: normalizeDocument({ nodes: initialNodes() }) });
+    window.history.replaceState(
+      null,
+      "",
+      "/#g=" + encodeURIComponent(JSON.stringify({ c: "Q", p: P(), t: 2.5 })),
+    );
+    vi.mocked(fetchMe).mockResolvedValue({
+      configured: true,
+      user: { login: "test", name: null, avatar: "https://example.test/avatar.png" },
+    });
+    vi.mocked(fetchGallery).mockResolvedValue({
+      ok: true,
+      gallery: normalizeDocument({ nodes: initialNodes() }),
+    });
     const app = await mount();
     expect(app.state.char).toBe("Q");
     expect(app.state.activeId).toBeNull();
@@ -153,20 +176,34 @@ describe("state and history", () => {
 
   it("does not replace an edit made while the cloud read is in flight", async () => {
     let resolve!: (value: { ok: true; gallery: unknown }) => void;
-    vi.mocked(fetchMe).mockResolvedValue({ configured: true, user: { login: "test", name: null, avatar: "https://example.test/avatar.png" } });
-    vi.mocked(fetchGallery).mockReturnValue(new Promise(done => { resolve = done; }));
+    vi.mocked(fetchMe).mockResolvedValue({
+      configured: true,
+      user: { login: "test", name: null, avatar: "https://example.test/avatar.png" },
+    });
+    vi.mocked(fetchGallery).mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
     const app = await mount();
     act(() => app.setChar("Z"));
-    await act(async () => { resolve({ ok: true, gallery: normalizeDocument({ nodes: initialNodes() }) }); });
+    await act(async () => {
+      resolve({ ok: true, gallery: normalizeDocument({ nodes: initialNodes() }) });
+    });
     expect(app.state.char).toBe("Z");
   });
 
   it("never seeds over cloud data after a failed cloud read", async () => {
-    vi.mocked(fetchMe).mockResolvedValue({ configured: true, user: { login: "test", name: null, avatar: "https://example.test/avatar.png" } });
+    vi.mocked(fetchMe).mockResolvedValue({
+      configured: true,
+      user: { login: "test", name: null, avatar: "https://example.test/avatar.png" },
+    });
     vi.mocked(fetchGallery).mockResolvedValue({ ok: false });
     const app = await mount();
     act(() => app.setChar("Z"));
-    await act(async () => { vi.advanceTimersByTime(1000); });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(app.state.cloud).toBe("error");
     expect(saveGallery).not.toHaveBeenCalled();
     expect(parseDocument(localStorage.getItem(SAVE_KEY))?.char).toBe("Z");
@@ -174,17 +211,33 @@ describe("state and history", () => {
 
   it("serializes cloud writes and ignores duplicate requests for the same snapshot", async () => {
     const app = await mount();
-    act(() => app.setState({ user: { login: "test", name: null, avatar: "https://example.test/avatar.png" } }));
+    act(() =>
+      app.setState({ user: { login: "test", name: null, avatar: "https://example.test/avatar.png" } }),
+    );
     app._cloudLoaded = true;
     let release!: (value: boolean) => void;
-    vi.mocked(saveGallery).mockImplementationOnce(() => new Promise(done => { release = done; }));
-    await act(async () => { app.pushCloud(); });
-    await act(async () => { app.pushCloud(); });
+    vi.mocked(saveGallery).mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          release = done;
+        }),
+    );
+    await act(async () => {
+      app.pushCloud();
+    });
+    await act(async () => {
+      app.pushCloud();
+    });
     expect(saveGallery).toHaveBeenCalledTimes(1);
     act(() => app.setChar("Z"));
-    await act(async () => { app.pushCloud(); });
+    await act(async () => {
+      app.pushCloud();
+    });
     expect(saveGallery).toHaveBeenCalledTimes(1);
-    await act(async () => { release(true); await app._cloudQueue; });
+    await act(async () => {
+      release(true);
+      await app._cloudQueue;
+    });
     expect(saveGallery).toHaveBeenCalledTimes(2);
     expect(vi.mocked(saveGallery).mock.calls[1][0]).toMatchObject({ char: "Z" });
     expect(app.state.cloud).toBe("saved");
@@ -216,7 +269,7 @@ describe("lineage operations", () => {
     act(() => app.selectNode("n6"));
     act(() => app.setMate("n5"));
     act(() => app.deleteNode("n3"));
-    expect(app.state.nodes.map(n => n.id)).toEqual(["n1", "n2", "n4"]);
+    expect(app.state.nodes.map((n) => n.id)).toEqual(["n1", "n2", "n4"]);
     expect(app.state.activeId).toBe("n2");
     expect(app.state.mateId).toBeNull();
     act(() => app.undo());
@@ -225,38 +278,109 @@ describe("lineage operations", () => {
 });
 
 describe("still export contract", () => {
-  it.each(["png", "jpg"])("exports %s with actual pixel size, custom appearance and a matching filename", async format => {
-    const app = await mount();
-    const ctx = {} as CanvasRenderingContext2D;
-    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx);
-    const paint = vi.spyOn(app, "renderFrame").mockImplementation(() => {});
-    const download = vi.spyOn(app, "downloadBlob").mockImplementation(() => {});
-    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, callback, mime) {
-      expect(this.width).toBe(1024);
-      expect(this.height).toBe(1024);
-      expect(mime).toBe(format === "jpg" ? "image/jpeg" : "image/png");
-      callback(new Blob(["image"], { type: mime }));
-    });
-    act(() => app.setState({ exportFormat: format, exportRes: "1k", font: "Geist Mono", palette: { ink: "#123456", accent: "#abcdef" } }));
-    act(() => app.exportNow());
-    expect(paint.mock.calls[0][7]).toBe(format === "png" ? null : app.themes.light.bg);
-    expect(paint.mock.calls[0][8]).toMatchObject({ font: "Geist Mono", palette: { ink: "#123456", accent: "#abcdef" } });
-    expect(download.mock.calls[0][1]).toMatch(new RegExp(`-1024px\\.${format}$`));
-    expect(app.state.exporting).toBe(false);
-    getContext.mockRestore();
-  });
+  it.each(["png", "jpg"])(
+    "exports %s with actual pixel size, custom appearance and a matching filename",
+    async (format) => {
+      const app = await mount();
+      const ctx = {} as CanvasRenderingContext2D;
+      const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx);
+      const paint = vi.spyOn(app, "renderFrame").mockImplementation(() => {});
+      const download = vi.spyOn(app, "downloadBlob").mockImplementation(() => {});
+      vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+        this: HTMLCanvasElement,
+        callback,
+        mime,
+      ) {
+        expect(this.width).toBe(1024);
+        expect(this.height).toBe(1024);
+        expect(mime).toBe(format === "jpg" ? "image/jpeg" : "image/png");
+        callback(new Blob(["image"], { type: mime }));
+      });
+      act(() =>
+        app.setState({
+          exportFormat: format,
+          exportRes: "1k",
+          font: "Geist Mono",
+          palette: { ink: "#123456", accent: "#abcdef" },
+        }),
+      );
+      act(() => app.exportNow());
+      expect(paint.mock.calls[0][7]).toBe(format === "png" ? null : app.themes.light.bg);
+      expect(paint.mock.calls[0][8]).toMatchObject({
+        font: "Geist Mono",
+        palette: { ink: "#123456", accent: "#abcdef" },
+      });
+      expect(download.mock.calls[0][1]).toMatch(new RegExp(`-1024px\\.${format}$`));
+      expect(app.state.exporting).toBe(false);
+      getContext.mockRestore();
+    },
+  );
 
   it("restores the interactive renderer even if painting an export throws", async () => {
     const app = await mount();
-    const mask = { data: new Uint8ClampedArray(), w: 1, h: 1 };
-    app.mask = mask;
+    const before = app.snapshot();
     app.mouse.active = true;
-    vi.spyOn(app, "maskFor").mockReturnValue(mask);
-    vi.spyOn(app, "paintMode").mockImplementation(() => { throw new Error("draw failed"); });
+    vi.spyOn(renderer, "render").mockImplementation(() => {
+      throw Error("draw failed");
+    });
     const ctx = { clearRect: vi.fn(), globalAlpha: 0.5 } as unknown as CanvasRenderingContext2D;
     expect(() => app.renderFrame(ctx, 512, "dots", P(), "&", "light", 0, null)).toThrow();
     expect(app.mouse.active).toBe(true);
-    expect(app.mask).toBe(mask);
+    expect(app.snapshot()).toEqual(before);
     expect(ctx.globalAlpha).toBe(1);
   });
+});
+describe("non-destructive edits", () => {
+  it("keeps an unrelated unsaved edit when deleting and undoing a branch", async () => {
+    const app = await mount();
+    act(() => app.patch({ params: P({ scale: 1 }) }));
+    act(() => app.deleteNode("n3"));
+    expect(app.state.params.scale).toBe(1);
+    act(() => app.undo());
+    expect(app.state.params.scale).toBe(1);
+    expect(app.state.nodes).toHaveLength(6);
+  });
+  it("does not save on share, hide or unmount and imports into the cloud graph only on request", async () => {
+    const cloud = normalizeDocument({
+      nodes: [...initialNodes(), { ...initialNodes()[0], id: "remote" }],
+      char: "Y",
+    })!;
+    window.history.replaceState(null, "", "/#g=" + encodeURIComponent(JSON.stringify({ c: "Q", p: P() })));
+    vi.mocked(fetchMe).mockResolvedValue({ configured: true, user: { login: "me", name: null, avatar: "" } });
+    vi.mocked(fetchGallery).mockResolvedValue({ ok: true, gallery: cloud });
+    const app = await mount();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(localStorage.getItem(SAVE_KEY)).toBeNull();
+    expect(saveGallery).not.toHaveBeenCalled();
+    await act(async () => app.exitShare(true));
+    expect(app.state.char).toBe("Y");
+    expect(app.state.nodes).toHaveLength(8);
+    expect(app.state.nodes.at(-1)).toMatchObject({ char: "Q", parent: null });
+    expect(saveGallery).toHaveBeenCalledTimes(1);
+  });
+  it("retries identical snapshots after a failed write", async () => {
+    const app = await mount();
+    act(() => app.patch({ user: { login: "me", name: null, avatar: "" } }));
+    app._cloudLoaded = true;
+    vi.mocked(saveGallery).mockResolvedValueOnce(false);
+    await act(async () => app.pushCloud());
+    expect(app.state.cloud).toBe("error");
+    await act(async () => app.pushCloud());
+    expect(saveGallery).toHaveBeenCalledTimes(2);
+  });
+});
+it("blocks writes when a different project is observed in another tab", async () => {
+  const app = await mount();
+  act(() => app.setChar("U"));
+  const raw = JSON.stringify({ ...app.snapshot(), char: "V" });
+  localStorage.setItem(SAVE_KEY, raw);
+  act(() => window.dispatchEvent(new StorageEvent("storage", { key: SAVE_KEY, newValue: raw })));
+  act(() => app.persistLocal());
+  expect(app.state.conflict).toBe("tab");
+  expect(parseDocument(localStorage.getItem(SAVE_KEY))?.char).toBe("V");
+  await act(async () => app.resolve(true));
+  expect(app.state.char).toBe("V");
 });

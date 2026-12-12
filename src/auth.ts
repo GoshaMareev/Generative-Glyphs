@@ -23,7 +23,7 @@ export async function fetchMe(): Promise<MeResponse> {
   }
 }
 
-export type GalleryResponse = { ok: true; gallery: unknown | null } | { ok: false };
+export type GalleryResponse = { ok: true; gallery: unknown | null; revision?: string } | { ok: false };
 
 export async function fetchGallery(): Promise<GalleryResponse> {
   try {
@@ -31,21 +31,28 @@ export async function fetchGallery(): Promise<GalleryResponse> {
     if (!r.ok) return { ok: false };
     const d = await r.json();
     if (!d || !("gallery" in d)) return { ok: false };
-    return { ok: true, gallery: d.gallery };
+    return { ok: true, gallery: d.gallery, revision: d.revision };
   } catch {
     return { ok: false };
   }
 }
 
-export async function saveGallery(doc: unknown): Promise<boolean> {
+export async function saveGallery(
+  doc: unknown,
+  revision?: string,
+): Promise<boolean | { revision: string } | "conflict"> {
   try {
     const r = await fetch("/api/gallery", {
       method: "PUT",
       credentials: "same-origin",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(revision ? { "x-gallery-revision": revision } : {}),
+      },
       body: JSON.stringify(doc),
     });
-    return r.ok;
+    if (r.status === 409) return "conflict";
+    return r.ok ? await r.json() : false;
   } catch {
     return false;
   }
